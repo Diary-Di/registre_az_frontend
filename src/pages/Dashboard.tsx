@@ -112,13 +112,6 @@ export default function Dashboard() {
               <span className="case-card-icon"><Icon name="folder" size={19} /></span>
               <NiveauBadge n={d.niveau} />
             </div>
-            {(data?.count ?? 0) > 25 && <div className="form-actions form-actions-between">
-              <button type="button" className="button button-secondary" disabled={loading || offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - 25))}>Précédent</button>
-              <span>{offset + 1}–{Math.min(offset + dossiers.length, data?.count ?? 0)} sur {data?.count}</span>
-              <button type="button" className="button button-secondary" disabled={loading || offset + dossiers.length >= (data?.count ?? 0)}
-                onClick={() => setOffset(offset + 25)}>Suivant</button>
-            </div>}
             <h3>{d.titre}</h3>
             <p className="case-description">{d.finalite}</p>
             <div className="case-meta">
@@ -131,6 +124,13 @@ export default function Dashboard() {
           </article>
         ))}
       </div>
+      {(data?.count ?? 0) > 25 && <div className="form-actions form-actions-between">
+        <button type="button" className="button button-secondary" disabled={loading || offset === 0}
+          onClick={() => setOffset(Math.max(0, offset - 25))}>Précédent</button>
+        <span>{offset + 1}–{Math.min(offset + dossiers.length, data?.count ?? 0)} sur {data?.count}</span>
+        <button type="button" className="button button-secondary" disabled={loading || offset + dossiers.length >= (data?.count ?? 0)}
+          onClick={() => setOffset(offset + 25)}>Suivant</button>
+      </div>}
     </section>
   );
 }
