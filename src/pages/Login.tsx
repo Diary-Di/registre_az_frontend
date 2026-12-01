@@ -7,6 +7,7 @@ export default function Login() {
   const { user, login, completeMfa } = useAuth();
   const [id, setId] = useState("");
   const [pwd, setPwd] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -50,7 +51,21 @@ export default function Login() {
           <div className="login-fields">
             {!challenge && <>
               <div><label className="label" htmlFor="login-id">Identifiant</label><input id="login-id" className="input" value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required autoFocus /></div>
-              <div><label className="label" htmlFor="login-password">Mot de passe</label><input id="login-password" className="input" type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" required /></div>
+              <div>
+                <label className="label" htmlFor="login-password">Mot de passe</label>
+                <div className="password-field">
+                  <input id="login-password" className="input" type={showPassword ? "text" : "password"} value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" required />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                    aria-pressed={showPassword}
+                  >
+                    <Icon name={showPassword ? "eye-off" : "eye"} size={18} />
+                  </button>
+                </div>
+              </div>
             </>}
             {challenge && <div>
               <label className="label" htmlFor="login-mfa">Code de votre application MFA</label>
