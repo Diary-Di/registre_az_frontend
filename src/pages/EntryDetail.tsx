@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api } from "../api";
+import { api, apiDownload } from "../api";
 import { useApi } from "../hooks";
 import { useAuth } from "../auth";
 import type { Piece, Renseignement } from "../types";
@@ -12,15 +12,27 @@ export default function EntryDetail() {
   const { data: r, error, loading, reload } = useApi<Renseignement>(`/renseignements/${id}/`);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [edit, setEdit] = useState({ titre: "", resume: "", contenu: "", motif: "" });
+
+  useEffect(() => {
+    if (!r) return;
+    setEdit({
+      titre: r.titre,
+      resume: r.resume ?? "",
+      contenu: r.version_courante?.contenu ?? "",
+      motif: "",
+    });
+  }, [r?.id, r?.version_courante?.numero]);
 
   const open = async (piece: Piece) => {
     setErr(null);
     try {
-      const blob = await api<Blob>(`/renseignements/pieces/${piece.id}/telecharger/`);
+      const { blob, filename } = await apiDownload(`/renseignements/pieces/${piece.id}/telecharger/`);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `piece-${piece.id}`;
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -43,9 +55,26 @@ export default function EntryDetail() {
     }
   };
 
+  const saveCorrection = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!r) return;
+    setErr(null); setBusy(true);
+    try {
+      await api(`/renseignements/${r.id}/`, { method: "PATCH", json: edit });
+      setEditing(false);
+      reload();
+    } catch (x) {
+      setErr((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading) return <Loading />;
   if (error || !r) return <ErrorMsg msg={error ?? "Accès refusé"} />;
   const isAuthor = r.auteur === user?.id;
+  const hasEvidence = r.sources?.some((source) =>
+    Boolean(source.passage?.trim()) && Boolean(source.pieces?.length));
 
   return (
     <article className="detail-panel">
@@ -55,6 +84,10 @@ export default function EntryDetail() {
       </div>
       {r.dossier_titre && <p className="detail-dossier"><Icon name="folder" size={16} /> {r.dossier_titre}</p>}
       <p className="detail-summary">{r.resume}</p>
+      {r.validation?.commentaire && <div className="review-preview">
+        <strong>Dernière décision : {r.validation.decision}</strong>
+        <p>{r.validation.commentaire}</p>
+      </div>}
       <div className="detail-meta">
         {r.date_fait && <span><strong>Date du fait</strong>{r.date_fait}</span>}
         {r.zone && <span><strong>Zone</strong>{r.zone}</span>}
@@ -62,10 +95,28 @@ export default function EntryDetail() {
       </div>
       {r.statut === "brouillon" && isAuthor && (
         <div className="draft-callout">
-          <div><strong>Ce renseignement est un brouillon.</strong><p>Soumettez-le lorsqu’il est prêt pour une revue indépendante.</p></div>
-          <button type="button" className="button button-primary" disabled={busy} onClick={submitForReview}>{busy ? "Envoi…" : "Soumettre"}<Icon name="arrow" size={17} /></button>
+          <div><strong>Ce renseignement est un brouillon.</strong><p>Soumettez-le lorsqu’il est prêt pour une revue indépendante.</p>
+            {!hasEvidence && <p>Pour soumettre : ajoutez une source avec passage cité et au moins une pièce justificative.</p>}
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className="button button-secondary" onClick={() => setEditing((current) => !current)}>Modifier</button>
+            <button type="button" className="button button-primary" disabled={busy || !hasEvidence} onClick={submitForReview}>{busy ? "Envoi…" : "Soumettre"}<Icon name="arrow" size={17} /></button>
+          </div>
         </div>
       )}
+      {r.statut === "rejete" && isAuthor && <div className="draft-callout">
+        <div><strong>Ce renseignement a été rejeté.</strong><p>Vous pouvez le corriger; l’original reste conservé dans l’historique.</p></div>
+        <button type="button" className="button button-secondary" onClick={() => setEditing((current) => !current)}>Corriger</button>
+      </div>}
+      {editing && isAuthor && <form className="form-panel" onSubmit={saveCorrection}>
+        <div className="form-fields">
+          <div><label className="label" htmlFor="edit-title">Titre</label><input id="edit-title" className="input" required value={edit.titre} onChange={(e) => setEdit({ ...edit, titre: e.target.value })} /></div>
+          <div><label className="label" htmlFor="edit-summary">Résumé</label><textarea id="edit-summary" className="input" rows={3} value={edit.resume} onChange={(e) => setEdit({ ...edit, resume: e.target.value })} /></div>
+          <div><label className="label" htmlFor="edit-content">Contenu de la nouvelle version</label><textarea id="edit-content" className="input" rows={5} required value={edit.contenu} onChange={(e) => setEdit({ ...edit, contenu: e.target.value })} /></div>
+          <div><label className="label" htmlFor="edit-motif">Motif de la modification</label><textarea id="edit-motif" className="input" rows={2} required value={edit.motif} onChange={(e) => setEdit({ ...edit, motif: e.target.value })} /></div>
+        </div>
+        <div className="form-actions"><button type="button" className="button button-secondary" onClick={() => setEditing(false)}>Annuler</button><button className="button button-primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer la nouvelle version"}</button></div>
+      </form>}
       <ErrorMsg msg={err} />
       {r.sources?.map((source) => (
         <section key={source.id} className="detail-section">
@@ -89,6 +140,21 @@ export default function EntryDetail() {
         </section>
       ))}
       {r.sources?.length === 0 && <div className="empty-inline">Aucune source associée à ce renseignement.</div>}
+      {r.versions && r.versions.length > 0 && <section className="detail-section">
+        <h3>Historique des versions</h3>
+        {r.versions.map((version) => <article key={version.numero} className="review-preview">
+          <strong>Version {version.numero} · {version.horodatage ? new Date(version.horodatage).toLocaleString("fr-FR") : ""}</strong>
+          {version.motif && <p>Motif : {version.motif}</p>}
+          <p>{version.contenu}</p>
+        </article>)}
+      </section>}
+      {r.validations && r.validations.length > 0 && <section className="detail-section">
+        <h3>Décisions de validation</h3>
+        {r.validations.map((validation, index) => <article key={`${validation.date}:${index}`} className="review-preview">
+          <strong>{validation.decision} · {new Date(validation.date).toLocaleString("fr-FR")}</strong>
+          {validation.commentaire && <p>{validation.commentaire}</p>}
+        </article>)}
+      </section>}
     </article>
   );
 }

@@ -1,20 +1,9 @@
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
-let token: string | null = sessionStorage.getItem("az_token");
-let refreshToken: string | null = sessionStorage.getItem("az_refresh");
+let token: string | null = null;
 let refreshRequest: Promise<boolean> | null = null;
 
-export const setToken = (access: string | null, refresh?: string | null) => {
+export const setToken = (access: string | null) => {
   token = access;
-  if (access) sessionStorage.setItem("az_token", access);
-  else sessionStorage.removeItem("az_token");
-  if (refresh !== undefined) {
-    refreshToken = refresh;
-    if (refresh) sessionStorage.setItem("az_refresh", refresh);
-    else sessionStorage.removeItem("az_refresh");
-  } else if (!access) {
-    refreshToken = null;
-    sessionStorage.removeItem("az_refresh");
-  }
 };
 
 export class ApiError extends Error {
@@ -25,17 +14,15 @@ export class ApiError extends Error {
 }
 
 async function renewToken(): Promise<boolean> {
-  if (!refreshToken) return false;
   if (!refreshRequest) {
     refreshRequest = fetch(`${BASE}/auth/refresh/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh: refreshToken }),
+      credentials: "include",
     })
       .then(async (response) => {
         if (!response.ok) return false;
-        const data = (await response.json()) as { access: string; refresh?: string };
-        setToken(data.access, data.refresh ?? refreshToken);
+        const data = (await response.json()) as { access: string };
+        setToken(data.access);
         return true;
       })
       .catch(() => false)
@@ -44,6 +31,10 @@ async function renewToken(): Promise<boolean> {
       });
   }
   return refreshRequest;
+}
+
+export async function restoreSession(): Promise<boolean> {
+  return renewToken();
 }
 
 function errorMessage(payload: unknown, fallback: string): string {
@@ -57,10 +48,10 @@ function errorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function api<T = unknown>(
+async function apiResponse(
   path: string,
   init: RequestInit & { json?: unknown } = {},
-): Promise<T> {
+): Promise<Response> {
   const { json, ...requestInit } = init;
   const headers = new Headers(requestInit.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -70,9 +61,14 @@ export async function api<T = unknown>(
     body = JSON.stringify(json);
   }
 
-  const request = () => fetch(`${BASE}${path}`, { ...requestInit, headers, body });
+  const request = () => fetch(`${BASE}${path}`, {
+    ...requestInit,
+    headers,
+    body,
+    credentials: "include",
+  });
   let response = await request();
-  if (response.status === 401 && refreshToken && await renewToken()) {
+  if (response.status === 401 && !path.startsWith("/auth/") && await renewToken()) {
     headers.set("Authorization", `Bearer ${token}`);
     response = await request();
   }
@@ -91,7 +87,33 @@ export async function api<T = unknown>(
     }
     throw new ApiError(response.status, errorMessage(payload, `Erreur ${response.status}.`));
   }
+  return response;
+}
+
+export async function api<T = unknown>(
+  path: string,
+  init: RequestInit & { json?: unknown } = {},
+): Promise<T> {
+  const response = await apiResponse(path, init);
   if (response.status === 204) return undefined as T;
   if (response.headers.get("content-type")?.includes("json")) return await response.json() as T;
   return await response.blob() as T;
+}
+
+export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string }> {
+  const response = await apiResponse(path);
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  const quoted = disposition.match(/filename="?([^";]+)"?/i)?.[1];
+  let filename = "piece";
+  if (encoded) {
+    try {
+      filename = decodeURIComponent(encoded);
+    } catch {
+      throw new ApiError(response.status, "Le nom du fichier reçu est invalide.");
+    }
+  } else if (quoted) {
+    filename = quoted;
+  }
+  return { blob: await response.blob(), filename };
 }

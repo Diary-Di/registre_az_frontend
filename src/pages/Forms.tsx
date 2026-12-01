@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useApi } from "../hooks";
-import { NIVEAUX, Dossier, Renseignement, Source } from "../types";
+import { NIVEAUX, Compartiment, Dossier, Membre, PaginatedResponse, Renseignement, Source } from "../types";
 import { ErrorMsg, Icon } from "../ui";
 
 const NivSelect = ({ id, value, min = 0, onChange }: { id?: string; value: number; min?: number; onChange(n: number): void }) => (
@@ -15,6 +15,10 @@ const NivSelect = ({ id, value, min = 0, onChange }: { id?: string; value: numbe
 export function CaseForm() {
   const nav = useNavigate();
   const [f, setF] = useState({ titre: "", finalite: "", niveau: 1, echeance: "" });
+  const { data: compartiments } = useApi<Compartiment[]>("/compartiments/");
+  const { data: membres } = useApi<Membre[]>("/membres/");
+  const [compartimentIds, setCompartimentIds] = useState<string[]>([]);
+  const [membreIds, setMembreIds] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: unknown) => setF((p) => ({ ...p, [k]: v }));
@@ -23,7 +27,13 @@ export function CaseForm() {
     try {
       await api("/dossiers/", {
         method: "POST",
-        json: { ...f, echeance: f.echeance || null, compartiments: [], membres: [] },
+        json: {
+          ...f,
+          echeance: f.echeance || null,
+          compartiments: compartimentIds,
+          membres: membres?.filter((m) => membreIds.includes(String(m.id)))
+            .map((m) => m.identifiant) ?? [],
+        },
       });
       nav("/");
     } catch (x) {
@@ -46,10 +56,27 @@ export function CaseForm() {
           <div><label className="label" htmlFor="case-level">Niveau initial</label><NivSelect id="case-level" value={f.niveau} onChange={(n) => set("niveau", n)} /></div>
           <div><label className="label" htmlFor="case-due">Échéance <span className="optional-label">facultatif</span></label><input id="case-due" type="date" className="input" value={f.echeance} onChange={(e) => set("echeance", e.target.value)} /></div>
         </div>
+        {f.niveau >= 3 && <div>
+          <label className="label" htmlFor="case-compartments">Compartiments requis</label>
+          <select id="case-compartments" className="input" multiple value={compartimentIds}
+            onChange={(e) => setCompartimentIds(Array.from(e.target.selectedOptions, (option) => option.value))}>
+            {compartiments?.map((compartiment) => <option key={compartiment.id} value={compartiment.code}>{compartiment.code}</option>)}
+          </select>
+          <p className="form-intro">Niveau 3 : sélectionnez au moins un compartiment que vous détenez.</p>
+        </div>}
+        <div>
+          <label className="label" htmlFor="case-members">Membres affectés <span className="optional-label">facultatif</span></label>
+          <select id="case-members" className="input" multiple value={membreIds}
+            onChange={(e) => setMembreIds(Array.from(e.target.selectedOptions, (option) => option.value))}>
+            {membres?.map((membre) => <option key={membre.id} value={membre.id}>{membre.identifiant}</option>)}
+          </select>
+          <p className="form-intro">Seuls les comptes actifs de votre unité sont proposés.</p>
+        </div>
       </div>
+      {f.niveau >= 4 && <p className="error-message">L’ouverture au niveau 4 est bloquée jusqu’à la mise en place d’une approbation nominative explicite.</p>}
       <p className="security-note"><Icon name="shield" size={17} /> L’accès au dossier est contrôlé par le serveur selon votre habilitation.</p>
       <ErrorMsg msg={err} />
-      <div className="form-actions"><button className="button button-primary" disabled={busy}>{busy ? "Création…" : "Créer le dossier"} <Icon name="arrow" size={17} /></button></div>
+      <div className="form-actions"><button className="button button-primary" disabled={busy || f.niveau >= 4 || (f.niveau >= 3 && compartimentIds.length === 0)}>{busy ? "Création…" : "Créer le dossier"} <Icon name="arrow" size={17} /></button></div>
     </form>
   );
 }
@@ -61,12 +88,15 @@ const sha256 = async (file: File) =>
 export function EntryForm() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
-  const { data: dossiers, error: dossiersError, loading: dossiersLoading } = useApi<Dossier[]>("/dossiers/");
+  const { data: dossierResponse, error: dossiersError, loading: dossiersLoading } =
+    useApi<PaginatedResponse<Dossier>>("/dossiers/?limit=100");
+  const dossiers = dossierResponse?.results ?? [];
   const [step, setStep] = useState(1);
-  const [f, setF] = useState({ dossier_id: +(sp.get("dossier") ?? 0), titre: "", resume: "", type: "fait", niveau: 1, date_fait: "", zone: "",
+  const [f, setF] = useState({ dossier_id: +(sp.get("dossier") ?? 0), titre: "", resume: "", contenu: "", type: "fait", niveau: 1, date_fait: "", zone: "",
     editeur: "", source_titre: "", url: "", publication: "", licence: "", passage: "", degre_verification: "non vérifié" });
-  const [file, setFile] = useState<File | null>(null);
-  const [hash, setHash] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [hashes, setHashes] = useState<string[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<Set<string>>(new Set());
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [sourceId, setSourceId] = useState<number | null>(null);
@@ -75,22 +105,22 @@ export function EntryForm() {
   useEffect(() => {
     if (dossier && f.niveau < dossier.niveau) set("niveau", dossier.niveau);
   }, [dossier?.id, dossier?.niveau]);
-  const ok1 = f.dossier_id && f.titre && f.resume && f.date_fait;
+  const ok1 = f.dossier_id && f.titre && f.resume && f.contenu && f.date_fait;
   const ok2 = f.source_titre && f.passage;
 
-  const pick = async (fl: File | null) => {
+  const pick = async (picked: File[]) => {
     setErr(null);
-    if (fl && fl.size > 20 * 1024 * 1024) {
-      setFile(null);
-      setHash("");
+    if (picked.some((fl) => fl.size > 20 * 1024 * 1024)) {
+      setFiles([]);
+      setHashes([]);
       setErr("Le fichier dépasse la limite de 20 Mo.");
       return;
     }
-    setFile(fl);
+    setFiles(picked);
     try {
-      setHash(fl ? await sha256(fl) : "");
+      setHashes(await Promise.all(picked.map(sha256)));
     } catch {
-      setHash("");
+      setHashes([]);
       setErr("Impossible de calculer l’empreinte du fichier dans ce navigateur.");
     }
   };
@@ -104,7 +134,7 @@ export function EntryForm() {
           json: {
             titre: f.titre,
             resume: f.resume,
-            contenu: f.resume,
+            contenu: f.contenu,
             type: f.type,
             niveau: f.niveau,
             date_fait: f.date_fait,
@@ -133,13 +163,23 @@ export function EntryForm() {
         setSourceId(source.id);
       }
 
-      if (!file) throw new Error("Sélectionnez une pièce justificative.");
-      const body = new FormData();
-      body.append("fichier", file);
-      await api(`/renseignements/${renseignementId}/sources/${linkedSourceId}/pieces/`, {
-        method: "POST",
-        body,
-      });
+      if (!files.length) throw new Error("Sélectionnez au moins une pièce justificative.");
+      const dejaEnvoyes = new Set(uploadedFiles);
+      for (let index = 0; index < files.length; index += 1) {
+        const fichier = files[index];
+        const empreinte = hashes[index];
+        const cleFichier = `${fichier.name}:${fichier.size}:${fichier.lastModified}:${empreinte}`;
+        if (dejaEnvoyes.has(cleFichier)) continue;
+        const body = new FormData();
+        body.append("fichier", fichier);
+        body.append("empreinte", empreinte);
+        await api(`/renseignements/${renseignementId}/sources/${linkedSourceId}/pieces/`, {
+          method: "POST",
+          body,
+        });
+        dejaEnvoyes.add(cleFichier);
+        setUploadedFiles(new Set(dejaEnvoyes));
+      }
       nav(`/renseignements/${renseignementId}`);
     } catch (x) {
       setErr((x as Error).message);
@@ -167,6 +207,7 @@ export function EntryForm() {
             <option value={0}>Choisir un dossier</option>{dossiers?.map((d) => <option key={d.id} value={d.id}>{d.titre}</option>)}</select></div>
         {inp("titre", "Titre")}
         <div><label className="label" htmlFor="entry-resume">Résumé du fait</label><textarea id="entry-resume" className="input" rows={4} value={f.resume} onChange={(e) => set("resume", e.target.value)} /></div>
+        <div><label className="label" htmlFor="entry-content">Contenu détaillé</label><textarea id="entry-content" className="input" rows={6} value={f.contenu} onChange={(e) => set("contenu", e.target.value)} /></div>
         <div className="grid gap-3 sm:grid-cols-3">
           {inp("date_fait", "Date du fait", "date")}{inp("zone", "Zone")}
           <div><label className="label" htmlFor="entry-level">Niveau (≥ dossier)</label><NivSelect id="entry-level" value={f.niveau} min={dossier?.niveau ?? 0} onChange={(n) => set("niveau", n)} /></div>
@@ -181,8 +222,14 @@ export function EntryForm() {
         <div><label className="label" htmlFor="entry-passage">Passage cité</label><textarea id="entry-passage" className="input" rows={3} value={f.passage} onChange={(e) => set("passage", e.target.value)} /></div></div>}
 
       {step === 3 && <div className="form-fields">
-        <div><label className="label" htmlFor="entry-file">Capture / pièce justificative <span className="optional-label">20 Mo maximum</span></label><input id="entry-file" type="file" className="input file-input" required onChange={(e) => pick(e.target.files?.[0] ?? null)} /></div>
-        {file && <p className="break-all rounded bg-slate-50 p-2 font-mono text-xs">SHA-256 local : {hash}<br /><span className="font-sans text-slate-500">Le serveur recalcule l'empreinte : elle fait foi.</span></p>}
+        <div><label className="label" htmlFor="entry-file">Pièces justificatives <span className="optional-label">plusieurs fichiers, 20 Mo chacun</span></label><input id="entry-file" type="file" multiple className="input file-input" required onChange={(e) => pick(Array.from(e.target.files ?? []))} /></div>
+        {files.map((file, index) => {
+          const cle = `${file.name}:${file.size}:${file.lastModified}:${hashes[index]}`;
+          return <p key={`${file.name}:${file.lastModified}`} className="break-all rounded bg-slate-50 p-2 font-mono text-xs">
+            {file.name} · SHA-256 : {hashes[index]}{uploadedFiles.has(cle) ? " · envoyé" : ""}
+            <br /><span className="font-sans text-slate-500">Le serveur vérifie cette empreinte avant stockage.</span>
+          </p>;
+        })}
         <p className="security-note"><Icon name="shield" size={17} /> Le renseignement sera enregistré en brouillon. Il ne sera visible en recherche qu’après validation par un autre utilisateur.</p></div>}
 
       {step === 1 && dossiersLoading && <p className="loading-message">Chargement des dossiers accessibles…</p>}
@@ -192,7 +239,7 @@ export function EntryForm() {
       <div className="form-actions form-actions-between">
         <button type="button" className="button button-secondary" disabled={step === 1 || createdId !== null} onClick={() => setStep(step - 1)}>Précédent</button>
         {step < 3 ? <button type="button" className="button button-primary" disabled={step === 1 ? dossiersLoading || !dossier || !ok1 : !ok2} onClick={() => setStep(step + 1)}>Continuer <Icon name="arrow" size={17} /></button>
-          : <button className="button button-primary" disabled={busy || !file}>{busy ? "Envoi…" : createdId ? "Reprendre l’envoi" : "Enregistrer le brouillon"} <Icon name="arrow" size={17} /></button>}
+          : <button className="button button-primary" disabled={busy || !files.length || hashes.length !== files.length}>{busy ? "Envoi…" : createdId ? "Reprendre l’envoi" : "Enregistrer le brouillon"} <Icon name="arrow" size={17} /></button>}
       </div>
     </form>
   );

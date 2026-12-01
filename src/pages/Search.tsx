@@ -8,24 +8,34 @@ export default function Search() {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Renseignement[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [searchedText, setSearchedText] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const search = async (text: string, start: number) => {
+    setBusy(true); setErr(null); setHits(null); setTotal(0);
+    try {
+      const response = await api<SearchResponse>(
+        `/renseignements/recherche/?q=${encodeURIComponent(text)}&limit=25&offset=${start}`);
+      setHits(response.resultats);
+      setTotal(response.total);
+      setOffset(response.offset);
+      setNextOffset(response.next_offset);
+      setSearchedText(text);
+    } catch (x) {
+      setErr((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (q.trim().length < 2) {
       setErr("Saisissez au moins 2 caractères.");
       return;
     }
-    setBusy(true); setErr(null); setHits(null); setTotal(0);
-    try {
-      const response = await api<SearchResponse>(`/renseignements/recherche/?q=${encodeURIComponent(q.trim())}`);
-      setHits(response.resultats);
-      setTotal(response.total);
-    } catch (x) {
-      setErr((x as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    await search(q.trim(), 0);
   };
   return (
     <section className="page-stack">
@@ -56,6 +66,13 @@ export default function Search() {
               </li>
             ))}</ul>
           )}
+          {total > 25 && <div className="form-actions form-actions-between">
+            <button type="button" className="button button-secondary" disabled={busy || offset === 0}
+              onClick={() => void search(searchedText, Math.max(0, offset - 25))}>Précédent</button>
+            <span>Résultats {offset + 1}–{Math.min(offset + hits.length, total)} sur {total}</span>
+            <button type="button" className="button button-secondary" disabled={busy || nextOffset === null}
+              onClick={() => nextOffset !== null && void search(searchedText, nextOffset)}>Suivant</button>
+          </div>}
         </>
       )}
       {!hits && !busy && !err && <div className="search-hint"><Icon name="shield" size={18} /><span>Les résultats sont automatiquement limités à votre périmètre d’accès.</span></div>}

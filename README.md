@@ -1,49 +1,32 @@
-# Registre AZ — Frontend
+# Registre AZ — frontend
 
-Interface web de Registre AZ, développée avec **React 18**, **TypeScript**, **Vite** et **Tailwind CSS**. Elle permet aux utilisateurs autorisés de consulter les dossiers, soumettre des renseignements et suivre leur traitement par l’intermédiaire de l’API Django REST Framework.
+Interface React 18 / TypeScript / Vite de l'API Django REST Framework.
 
-## Prérequis
+## Développement
 
-- Node.js et npm
-- L’API backend accessible à `http://localhost:8000`
+Prérequis : Node.js/npm et le backend accessible à `http://localhost:8000`.
 
-## Installation et lancement
-
-Dans le répertoire `frontend` :
-
-```bash
+```powershell
 npm install
 npm run dev
 ```
 
-Le serveur Vite démarre en mode développement. Configurez son proxy pour que les requêtes vers `/api` soient transmises à `http://localhost:8000`.
+Le proxy Vite transmet les appels `/api` au backend local. Pour un autre environnement, configurez l'URL de l'API selon `src/api.ts` et autorisez l'origine frontend côté backend; les requêtes d'authentification doivent accepter les cookies credentials.
 
-## Fonctionnalités prises en charge
+## Fonctionnalités
 
-- Authentification et récupération du profil utilisateur
-- Consultation des dossiers affectés, compartiments et unités
-- Soumission de renseignements avec une pièce jointe
-- Consultation et validation des renseignements
-- Recherche plein texte et téléchargement de pièces
+- Authentification avec access token conservé en mémoire, refresh cookie HttpOnly et prise en charge du TOTP.
+- Consultation des dossiers accessibles, compartiments disponibles et membres actifs de l'unité.
+- Création et mise à jour des renseignements, avec citation de source, dépôt multi-pièces et vérification SHA-256.
+- Consultation détaillée de l'historique des versions, file de revue avec aperçu et décisions distinctes d'acceptation, correction et rejet.
+- Recherche et listes paginées; téléchargement des pièces avec conservation du nom de fichier d'origine.
 
-## Contrat API
+L'API reste l'autorité pour l'authentification et toutes les décisions d'accès. Les dossiers de niveau 4 non explicitement autorisés restent bloqués côté serveur.
 
-Les routes attendues par le frontend sont décrites ci-dessous. Vérifiez les formats et la disponibilité des endpoints avec l’équipe backend.
+## Validation
 
-| Méthode | Route | Description |
-| --- | --- | --- |
-| `POST` | `/api/auth/login/` | Authentification. Corps : `{ "identifiant": "…", "password": "…" }`. Réponse : `{ "access": "…", "user": { "id": 1, "identifiant": "…", "roles": [], "niveau_max": "…" } }`. |
-| `GET` | `/api/auth/me/` | Récupère l’utilisateur authentifié. |
-| `GET`, `POST` | `/api/dossiers/` | Consulte ou crée un dossier. Le `GET` retourne uniquement les dossiers affectés à l’utilisateur. |
-| `GET` | `/api/compartiments/` | Liste les compartiments. |
-| `GET` | `/api/unites/` | Liste les unités. |
-| `POST` | `/api/renseignements/` | Crée un renseignement en `multipart/form-data`. Le fichier est envoyé dans le champ `piece`. |
-| `GET` | `/api/renseignements/?statut=Soumis` | Liste les renseignements soumis. |
-| `GET` | `/api/renseignements/:id/` | Récupère le détail d’un renseignement. |
-| `POST` | `/api/renseignements/:id/valider/` | Valide un renseignement. Corps : `{ "decision": "accepte", "commentaire": "…" }`. Décisions possibles : `accepte`, `correction`, `rejet`. |
-| `GET` | `/api/recherche/?q=…` | Recherche plein texte PostgreSQL ; les résultats sont déjà filtrés par l’API. |
-| `GET` | `/api/pieces/:id/telecharger/` | Télécharge une pièce (réponse binaire/blob). |
+```powershell
+npm run build
+```
 
-## Rôles et autorisations
-
-Les rôles utilisés sont `reviseur`, `chef_cellule` et `directeur`. L’API est l’unique autorité en matière d’accès : le frontend ne remplace pas ses contrôles. Un réviseur ne peut pas valider son propre renseignement. En cas de réponse `403`, afficher le message neutre **« Accès refusé »**.
+Le projet n'a pas encore de suite de tests frontend automatisée; la compilation TypeScript et Vite est la validation disponible.

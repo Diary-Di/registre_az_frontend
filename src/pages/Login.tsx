@@ -4,9 +4,11 @@ import { useAuth } from "../auth";
 import { ErrorMsg, Icon } from "../ui";
 
 export default function Login() {
-  const { user, login } = useAuth();
+  const { user, login, completeMfa } = useAuth();
   const [id, setId] = useState("");
   const [pwd, setPwd] = useState("");
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (user) return <Navigate to="/" replace />;
@@ -14,7 +16,12 @@ export default function Login() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
     try {
-      await login(id, pwd);
+      if (challenge) {
+        await completeMfa(challenge, code);
+      } else {
+        const pending = await login(id, pwd);
+        if (pending) setChallenge(pending);
+      }
     } catch {
       setErr("Connexion impossible. Vérifiez vos identifiants et réessayez.");
     } finally {
@@ -41,11 +48,17 @@ export default function Login() {
           <h2>Connectez-vous</h2>
           <p className="login-subtitle">Saisissez vos identifiants professionnels pour accéder à votre espace.</p>
           <div className="login-fields">
-            <div><label className="label" htmlFor="login-id">Identifiant</label><input id="login-id" className="input" value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required autoFocus /></div>
-            <div><label className="label" htmlFor="login-password">Mot de passe</label><input id="login-password" className="input" type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" required /></div>
+            {!challenge && <>
+              <div><label className="label" htmlFor="login-id">Identifiant</label><input id="login-id" className="input" value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required autoFocus /></div>
+              <div><label className="label" htmlFor="login-password">Mot de passe</label><input id="login-password" className="input" type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" required /></div>
+            </>}
+            {challenge && <div>
+              <label className="label" htmlFor="login-mfa">Code de votre application MFA</label>
+              <input id="login-mfa" className="input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" required autoFocus />
+            </div>}
           </div>
           <ErrorMsg msg={err} />
-          <button className="button button-primary login-submit" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}<Icon name="arrow" size={18} /></button>
+          <button className="button button-primary login-submit" disabled={busy}>{busy ? "Connexion…" : challenge ? "Vérifier le code" : "Se connecter"}<Icon name="arrow" size={18} /></button>
           <p className="login-footnote"><Icon name="shield" size={15} /> Votre session est chiffrée et sécurisée.</p>
         </form>
       </section>

@@ -1,5 +1,8 @@
+import { useEffect } from "react";
 import { NavLink, Outlet, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
+import { useApi } from "./hooks";
+import type { PaginatedResponse, Renseignement } from "./types";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import { CaseForm, EntryForm } from "./pages/Forms";
@@ -17,10 +20,17 @@ const navigation = [
 function Layout() {
   const { user, logout, hasRole } = useAuth();
   const location = useLocation();
+  const canReview = hasRole("chef_cellule", "directeur_service");
+  const { data: pendingPage, reload: reloadPending } =
+    useApi<PaginatedResponse<Renseignement>>(canReview ? "/renseignements/a-valider/?limit=1" : null);
+  useEffect(() => {
+    window.addEventListener("az:refresh-pending", reloadPending);
+    return () => window.removeEventListener("az:refresh-pending", reloadPending);
+  }, [reloadPending]);
   const isValidation = location.pathname.startsWith("/validation");
   const isCases = location.pathname === "/dossiers/nouveau";
   const title = isValidation ? "Validation" : isCases ? "Nouveau dossier" : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement" : location.pathname.startsWith("/recherche") ? "Recherche" : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
-  const items = hasRole("chef_cellule", "directeur_service")
+  const items = canReview
     ? [...navigation, { to: "/validation", label: "Validation", icon: "check", end: false }]
     : navigation;
 
@@ -36,7 +46,11 @@ function Layout() {
           {items.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-item ${isActive ? "nav-item-active" : ""}`}>
               <Icon name={item.icon} size={19} /><span>{item.label}</span>
-              {item.to === "/validation" && <span className="nav-dot" aria-hidden="true" />}
+              {item.to === "/validation" && (pendingPage?.count ?? 0) > 0 && (
+                <span className="nav-dot" aria-label={`${pendingPage?.count} éléments à valider`}>
+                  {pendingPage?.count}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -45,7 +59,7 @@ function Layout() {
           <div className="account-row">
             <span className="avatar">{user?.identifiant.slice(0, 1).toUpperCase()}</span>
             <div className="account-copy"><strong>{user?.identifiant}</strong><span>{user?.niveau_max == null ? "Habilitation non définie" : `Niveau ${user.niveau_max}`}</span></div>
-            <button type="button" className="icon-button logout-button" onClick={logout} aria-label="Se déconnecter" title="Se déconnecter"><Icon name="logout" size={18} /></button>
+            <button type="button" className="icon-button logout-button" onClick={() => void logout()} aria-label="Se déconnecter" title="Se déconnecter"><Icon name="logout" size={18} /></button>
           </div>
         </div>
       </aside>
@@ -63,7 +77,7 @@ function Layout() {
             <Icon name={item.icon} size={20} /><span>{item.label}</span>
           </NavLink>
         ))}
-        <button type="button" className="mobile-nav-item" onClick={logout}><Icon name="logout" size={20} /><span>Sortir</span></button>
+        <button type="button" className="mobile-nav-item" onClick={() => void logout()}><Icon name="logout" size={20} /><span>Sortir</span></button>
       </nav>
     </div>
   );

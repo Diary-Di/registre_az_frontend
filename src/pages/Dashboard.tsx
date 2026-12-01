@@ -1,13 +1,47 @@
+import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
+import { api } from "../api";
 import { useAuth } from "../auth";
 import { useApi } from "../hooks";
-import type { Dossier } from "../types";
+import type { Dossier, PaginatedResponse } from "../types";
 import { ErrorMsg, Icon, Loading, NiveauBadge, StatutBadge } from "../ui";
 
 export default function Dashboard() {
   const { user, hasRole } = useAuth();
-  const { data, error, loading } = useApi<Dossier[]>("/dossiers/");
-  const dossiers = data ?? [];
+  const [offset, setOffset] = useState(0);
+  const [mfaSecret, setMfaSecret] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaMessage, setMfaMessage] = useState<string | null>(null);
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaEnabled, setMfaEnabled] = useState(false);
+  const { data, error, loading } = useApi<PaginatedResponse<Dossier>>(`/dossiers/?limit=25&offset=${offset}`);
+  const dossiers = data?.results ?? [];
+  const beginMfaSetup = async () => {
+    setMfaMessage(null);
+    try {
+      const setup = await api<{ secret: string }>("/auth/mfa/setup/", { method: "POST" });
+      setMfaSecret(setup.secret);
+    } catch (x) {
+      setMfaMessage((x as Error).message);
+    }
+  };
+  const confirmMfa = async (event: FormEvent) => {
+    event.preventDefault();
+    setMfaBusy(true); setMfaMessage(null);
+    try {
+      await api("/auth/mfa/confirm/", {
+        method: "POST",
+        json: { secret: mfaSecret, code: mfaCode },
+      });
+      setMfaEnabled(true);
+      setMfaSecret("");
+      setMfaMessage("MFA activé. Utilisez votre application d’authentification à chaque connexion.");
+    } catch (x) {
+      setMfaMessage((x as Error).message);
+    } finally {
+      setMfaBusy(false);
+    }
+  };
 
   return (
     <section className="page-stack">
@@ -40,6 +74,19 @@ export default function Dashboard() {
           <div><p className="stat-label">Votre habilitation</p><p className="stat-value stat-value-small">{user?.niveau_max == null ? "—" : `N${user.niveau_max}`}</p></div>
         </article>
       </div>
+      {!user?.mfa_actif && !mfaEnabled && <article className="review-preview">
+        <strong>Authentification multifacteur</strong>
+        {!mfaSecret ? <div>
+          <p>Activez un code TOTP avec votre application d’authentification.</p>
+          <button type="button" className="button button-secondary" onClick={() => void beginMfaSetup()}>Configurer le MFA</button>
+        </div> : <form onSubmit={confirmMfa} className="form-fields">
+          <p>Ajoutez cette clé à votre application : <code>{mfaSecret}</code></p>
+          <label className="label" htmlFor="mfa-setup-code">Code généré par l’application</label>
+          <input id="mfa-setup-code" className="input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} required />
+          <button className="button button-primary" disabled={mfaBusy}>{mfaBusy ? "Vérification…" : "Confirmer le MFA"}</button>
+        </form>}
+        {mfaMessage && <p role="status">{mfaMessage}</p>}
+      </article>}
 
       <div className="section-heading">
         <div>
@@ -65,6 +112,13 @@ export default function Dashboard() {
               <span className="case-card-icon"><Icon name="folder" size={19} /></span>
               <NiveauBadge n={d.niveau} />
             </div>
+            {(data?.count ?? 0) > 25 && <div className="form-actions form-actions-between">
+              <button type="button" className="button button-secondary" disabled={loading || offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - 25))}>Précédent</button>
+              <span>{offset + 1}–{Math.min(offset + dossiers.length, data?.count ?? 0)} sur {data?.count}</span>
+              <button type="button" className="button button-secondary" disabled={loading || offset + dossiers.length >= (data?.count ?? 0)}
+                onClick={() => setOffset(offset + 25)}>Suivant</button>
+            </div>}
             <h3>{d.titre}</h3>
             <p className="case-description">{d.finalite}</p>
             <div className="case-meta">
