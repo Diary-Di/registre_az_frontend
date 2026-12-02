@@ -8,12 +8,14 @@ import { ErrorMsg, Icon, Loading, NiveauBadge, StatutBadge } from "../ui";
 
 export default function EntryDetail() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const { data: r, error, loading, reload } = useApi<Renseignement>(`/renseignements/${id}/`);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [edit, setEdit] = useState({ titre: "", resume: "", contenu: "", motif: "" });
+  const [exportForm, setExportForm] = useState({ destinataire: "", motif: "", canal: "interface_web" });
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!r) return;
@@ -70,6 +72,24 @@ export default function EntryDetail() {
     }
   };
 
+  const exportRenseignement = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!r) return;
+    setErr(null); setExportMessage(null); setBusy(true);
+    try {
+      const exported = await api<{ diffusion_id: number }>(`/renseignements/${r.id}/exporter/`, {
+        method: "POST",
+        json: exportForm,
+      });
+      setExportMessage(`Export ${exported.diffusion_id} enregistré et journalisé.`);
+      setExportForm({ destinataire: "", motif: "", canal: "interface_web" });
+    } catch (x) {
+      setErr((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading) return <Loading />;
   if (error || !r) return <ErrorMsg msg={error ?? "Accès refusé"} />;
   const isAuthor = r.auteur === user?.id;
@@ -117,6 +137,29 @@ export default function EntryDetail() {
         </div>
         <div className="form-actions"><button type="button" className="button button-secondary" onClick={() => setEditing(false)}>Annuler</button><button className="button button-primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer la nouvelle version"}</button></div>
       </form>}
+      {r.statut === "valide" && hasRole("directeur_service") && (
+        <form className="form-panel" onSubmit={exportRenseignement}>
+          <h3>Export réglementé</h3>
+          <p className="form-intro">Une version validée ne peut être exportée qu’avec un motif et un destinataire consignés.</p>
+          <div className="form-fields">
+            <div><label className="label" htmlFor="export-destinataire">Destinataire</label>
+              <input id="export-destinataire" className="input" required value={exportForm.destinataire}
+                onChange={(e) => setExportForm({ ...exportForm, destinataire: e.target.value })} /></div>
+            <div><label className="label" htmlFor="export-motif">Motif</label>
+              <textarea id="export-motif" className="input" rows={3} required value={exportForm.motif}
+                onChange={(e) => setExportForm({ ...exportForm, motif: e.target.value })} /></div>
+            <div><label className="label" htmlFor="export-canal">Canal</label>
+              <select id="export-canal" className="input" value={exportForm.canal}
+                onChange={(e) => setExportForm({ ...exportForm, canal: e.target.value })}>
+                <option value="interface_web">Interface web</option>
+                <option value="courriel_securise">Courriel sécurisé</option>
+                <option value="support_chiffre">Support chiffré</option>
+              </select></div>
+          </div>
+          {exportMessage && <p role="status" className="security-note">{exportMessage}</p>}
+          <div className="form-actions"><button className="button button-primary" disabled={busy}>{busy ? "Enregistrement…" : "Consigner l’export"}</button></div>
+        </form>
+      )}
       <ErrorMsg msg={err} />
       {r.sources?.map((source) => (
         <section key={source.id} className="detail-section">

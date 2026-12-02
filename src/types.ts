@@ -17,3 +17,47 @@ export interface Renseignement {
   validations?: Array<{ decision: string; reviseur: number; date: string; commentaire: string | null }>;
 }
 export interface SearchResponse { q: string; total: number; limit: number; offset: number; next_offset: number | null; resultats: Renseignement[] }
+
+export interface Autorisation {
+  id: number;
+  utilisateur_id: number;
+  utilisateur: string;
+  dossier_id: number;
+  dossier: string;
+  motif: string;
+  demandeur_id: number | null;
+  approbateur_id: number;
+  expiration: string;
+  active: boolean;
+}
+export interface Blocage {
+  id: number;
+  dossier_id: number;
+  dossier: string;
+  type: "suspension" | "gel litige";
+  motif: string;
+  decideur: string;
+  debut: string;
+  fin: string | null;
+  actif: boolean;
+}
+export interface JournalEvent {
+  id: number;
+  acteur_id: number | null;
+  acteur: string | null;
+  action: string;
+  type_objet: string;
+  objet_id: number | null;
+  horodatage: string;
+  resultat: "autorisé" | "refusé";
+  contexte: Record<string, unknown> | null;
+}
+
+export interface Compte {
+  id: number;
+  identifiant: string;
+  statut: "actif" | "suspendu" | "clos";
+  niveau_max: Niveau | null;
+  roles: string[];
+  mfa_actif: boolean;
+}

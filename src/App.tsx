@@ -9,6 +9,7 @@ import { CaseForm, EntryForm } from "./pages/Forms";
 import Validation from "./pages/Validation";
 import Search from "./pages/Search";
 import EntryDetail from "./pages/EntryDetail";
+import Administration from "./pages/Administration";
 import { Icon } from "./ui";
 
 const navigation = [
@@ -21,6 +22,7 @@ function Layout() {
   const { user, logout, hasRole } = useAuth();
   const location = useLocation();
   const canReview = hasRole("chef_cellule", "directeur_service");
+  const canAdmin = hasRole("chef_cellule", "directeur_service", "conformite", "admin_technique", "auditeur");
   const { data: pendingPage, reload: reloadPending } =
     useApi<PaginatedResponse<Renseignement>>(canReview ? "/renseignements/a-valider/?limit=1" : null);
   useEffect(() => {
@@ -29,10 +31,14 @@ function Layout() {
   }, [reloadPending]);
   const isValidation = location.pathname.startsWith("/validation");
   const isCases = location.pathname === "/dossiers/nouveau";
-  const title = isValidation ? "Validation" : isCases ? "Nouveau dossier" : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement" : location.pathname.startsWith("/recherche") ? "Recherche" : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
+  const isAdministration = location.pathname.startsWith("/administration");
+  const title = isValidation ? "Validation" : isCases ? "Nouveau dossier" : isAdministration ? "Administration · audit" : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement" : location.pathname.startsWith("/recherche") ? "Recherche" : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
   const items = canReview
     ? [...navigation, { to: "/validation", label: "Validation", icon: "check", end: false }]
     : navigation;
+  const roleItems = canAdmin
+    ? [...items, { to: "/administration", label: "Administration", icon: "shield", end: false }]
+    : items;
 
   return (
     <div className="app-shell">
@@ -43,7 +49,7 @@ function Layout() {
         </NavLink>
         <div className="nav-caption">ESPACE DE TRAVAIL</div>
         <nav className="side-nav" aria-label="Navigation principale">
-          {items.map((item) => (
+          {roleItems.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-item ${isActive ? "nav-item-active" : ""}`}>
               <Icon name={item.icon} size={19} /><span>{item.label}</span>
               {item.to === "/validation" && (pendingPage?.count ?? 0) > 0 && (
@@ -72,7 +78,7 @@ function Layout() {
         <footer className="app-footer"><span>Registre AZ</span><span>Les accès et consultations sont journalisés.</span></footer>
       </div>
       <nav className="mobile-nav" aria-label="Navigation mobile">
-        {items.map((item) => (
+        {roleItems.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `mobile-nav-item ${isActive ? "mobile-nav-active" : ""}`}>
             <Icon name={item.icon} size={20} /><span>{item.label}</span>
           </NavLink>
@@ -100,6 +106,7 @@ export default function App() {
         <Route path="/validation" element={<Validation />} />
         <Route path="/recherche" element={<Search />} />
         <Route path="/renseignements/:id" element={<EntryDetail />} />
+        <Route path="/administration" element={<Administration />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
