@@ -67,20 +67,17 @@ function Layout() {
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <aside className="sidebar">
         <div className="sidebar-header">
-          <NavLink to="/" className="brand" aria-label="Registre AZ, accueil">
-            <span className="brand-mark"><Icon name="shield" size={22} /></span>
-            <span className="brand-copy"><strong>Registre AZ</strong><small>Gestion sécurisée</small></span>
-          </NavLink>
           <button
             type="button"
-            className="icon-button sidebar-toggle"
+            className="brand"
             onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-            aria-label={sidebarCollapsed ? "Développer le menu" : "Réduire le menu"}
+            aria-label={sidebarCollapsed ? "Développer le menu Registre AZ" : "Réduire le menu Registre AZ"}
             aria-expanded={!sidebarCollapsed}
             aria-controls="primary-navigation"
             title={sidebarCollapsed ? "Développer le menu" : "Réduire le menu"}
           >
-            <Icon name={sidebarCollapsed ? "chevron-right" : "chevron-left"} size={18} />
+            <span className="brand-mark"><Icon name="shield" size={22} /></span>
+            <span className="brand-copy"><strong>Registre AZ</strong><small>Gestion sécurisée</small></span>
           </button>
         </div>
         <div className="nav-caption">ESPACE DE TRAVAIL</div>

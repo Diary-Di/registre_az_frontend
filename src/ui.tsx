@@ -51,8 +51,6 @@ const ICON_PATHS: Record<string, string> = {
   "eye-off": "M3 3l18 18 M10.6 10.6A2 2 0 0 0 13.4 13.4 M9.8 5.3A11.5 11.5 0 0 1 12 5c6.5 0 10 7 10 7a16 16 0 0 1-2.1 3.1 M6.2 6.2A16.5 16.5 0 0 0 2 12s3.5 7 10 7a10.5 10.5 0 0 0 4-.8",
   file: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h8",
   arrow: "M5 12h14 M12 5l7 7-7 7",
-  "chevron-left": "m15 18-6-6 6-6",
-  "chevron-right": "m9 18 6-6-6-6",
 };
 
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {

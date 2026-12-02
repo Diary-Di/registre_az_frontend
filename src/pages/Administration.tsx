@@ -29,10 +29,10 @@ export default function Administration() {
   const canAccounts = hasRole("admin_technique");
 
   const tabs = [
-    canAccess ? { id: "acces", label: "Gestion des accès" } : null,
-    canBlocks ? { id: "blocages", label: "Blocages" } : null,
-    canAudit ? { id: "journal", label: "Journaux" } : null,
     canAccounts ? { id: "comptes", label: "Comptes" } : null,
+    canAccess ? { id: "acces", label: "Gestion des accès" } : null,
+    canAudit ? { id: "journal", label: "Journaux" } : null,
+    canBlocks ? { id: "blocages", label: "Blocages" } : null,
   ].filter((item): item is { id: string; label: string } => item !== null);
 
   const { data: comptes, error: comptesError, loading: comptesLoading, reload: reloadComptes } =
@@ -164,11 +164,6 @@ export default function Administration() {
 
   return (
     <section className="page-stack">
-      <div className="page-intro">
-        <span className="eyebrow">ADMINISTRATION · CONTRÔLE</span>
-        <h2>Gestion sécurisée</h2>
-        <p>Les fonctions visibles sont limitées aux rôles autorisés.</p>
-      </div>
       <div className="review-actions">
         {tabs.map((item) => (
           <button key={item.id} type="button"
@@ -295,15 +290,15 @@ export default function Administration() {
       </div>}
 
       {tab === "journal" && <div className="page-stack">
-        <form className="form-panel" onSubmit={(event) => { event.preventDefault(); void chargerJournal(0); }}>
+        <form className="form-panel journal-filter-panel" onSubmit={(event) => { event.preventDefault(); void chargerJournal(0); }}>
           <h3>Filtrer le journal</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="journal-filter-row">
             <input className="input" placeholder="Identifiant acteur" value={journalFilters.acteur} onChange={(e) => setJournalFilters({ ...journalFilters, acteur: e.target.value })} />
             <input className="input" placeholder="Action" value={journalFilters.action} onChange={(e) => setJournalFilters({ ...journalFilters, action: e.target.value })} />
             <select className="input" value={journalFilters.resultat} onChange={(e) => setJournalFilters({ ...journalFilters, resultat: e.target.value })}><option value="">Tous les résultats</option><option value="autorisé">Autorisé</option><option value="refusé">Refusé</option></select>
             <input className="input" type="date" value={journalFilters.debut} onChange={(e) => setJournalFilters({ ...journalFilters, debut: e.target.value })} />
+            <button className="button button-primary" disabled={busy}>{busy ? "Chargement…" : "Afficher"}</button>
           </div>
-          <div className="form-actions"><button className="button button-primary" disabled={busy}>{busy ? "Chargement…" : "Afficher"}</button></div>
         </form>
         {journal && <div className="page-stack">
           <div className="results-heading"><h3>Événements</h3><span>{journal.count}</span></div>
