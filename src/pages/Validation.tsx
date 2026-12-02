@@ -32,7 +32,7 @@ export default function Validation() {
   };
   return (
     <section className="page-stack">
-      <div className="page-intro"><span className="eyebrow">MO 03 · REVUE INDÉPENDANTE</span><h2>À valider</h2><p>Examinez les renseignements soumis dans votre périmètre.</p></div>
+      <div className="page-intro"><span className="eyebrow">MO 03 · REVUE INDÉPENDANTE</span><p>Examinez les renseignements soumis dans votre périmètre.</p></div>
       <ErrorMsg msg={error ?? err} />
       {loading && <Loading />}
       {!loading && !error && data?.length === 0 && (

@@ -46,7 +46,7 @@ export function CaseForm() {
     <form onSubmit={submit} className="form-panel">
       <div className="form-heading">
         <span className="form-icon"><Icon name="folder" size={22} /></span>
-        <div><span className="eyebrow">MO 01 · NOUVEAU DOSSIER</span><h1>Ouvrir un dossier</h1></div>
+        <span className="eyebrow">MO 01 · NOUVEAU DOSSIER</span>
       </div>
       <p className="form-intro">Décrivez le sujet et sa finalité. Votre unité est automatiquement associée par le serveur à partir de votre compte.</p>
       <div className="form-fields">
@@ -194,7 +194,7 @@ export function EntryForm() {
     <form onSubmit={submit} className="form-panel">
       <div className="form-heading">
         <span className="form-icon"><Icon name="file" size={22} /></span>
-        <div><span className="eyebrow">MO 02 · NOUVEAU RENSEIGNEMENT</span><h1>Saisir un renseignement</h1></div>
+        <span className="eyebrow">MO 02 · NOUVEAU RENSEIGNEMENT</span>
       </div>
       <ol className="step-list">{["Le fait", "La source", "La pièce"].map((label, i) => (
         <li key={label} className={`step-item ${step === i + 1 ? "step-current" : step > i + 1 ? "step-complete" : ""}`}>

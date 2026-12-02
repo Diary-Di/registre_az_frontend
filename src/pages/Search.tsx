@@ -39,7 +39,7 @@ export default function Search() {
   };
   return (
     <section className="page-stack">
-      <div className="page-intro"><span className="eyebrow">MO 04 · CORPUS AUTORISÉ</span><h2>Recherche</h2><p>Explorez les renseignements accessibles à votre profil.</p></div>
+      <div className="page-intro"><span className="eyebrow">MO 04 · CORPUS AUTORISÉ</span><p>Explorez les renseignements accessibles à votre profil.</p></div>
       <form onSubmit={submit} className="search-panel">
         <Icon name="search" size={22} />
         <input aria-label="Rechercher dans les renseignements" placeholder="Thème, zone, mot-clé…" value={q} onChange={(e) => setQ(e.target.value)} />
