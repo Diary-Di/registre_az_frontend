@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
 import { useApi } from "./hooks";
@@ -21,6 +21,9 @@ const navigation = [
 function Layout() {
   const { user, logout, hasRole } = useAuth();
   const location = useLocation();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
   const canReview = hasRole("chef_cellule", "directeur_service");
   const canAdmin = hasRole("chef_cellule", "directeur_service", "conformite", "admin_technique", "auditeur");
   const { data: pendingPage, reload: reloadPending } =
@@ -29,6 +32,26 @@ function Layout() {
     window.addEventListener("az:refresh-pending", reloadPending);
     return () => window.removeEventListener("az:refresh-pending", reloadPending);
   }, [reloadPending]);
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setAccountMenuOpen(false);
+        accountMenuRef.current?.querySelector("button")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [accountMenuOpen]);
   const isValidation = location.pathname.startsWith("/validation");
   const isCases = location.pathname === "/dossiers/nouveau";
   const isAdministration = location.pathname.startsWith("/administration");
@@ -41,17 +64,30 @@ function Layout() {
     : items;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <aside className="sidebar">
-        <NavLink to="/" className="brand">
-          <span className="brand-mark"><Icon name="shield" size={22} /></span>
-          <span><strong>Registre AZ</strong><small>Gestion sécurisée</small></span>
-        </NavLink>
+        <div className="sidebar-header">
+          <NavLink to="/" className="brand" aria-label="Registre AZ, accueil">
+            <span className="brand-mark"><Icon name="shield" size={22} /></span>
+            <span className="brand-copy"><strong>Registre AZ</strong><small>Gestion sécurisée</small></span>
+          </NavLink>
+          <button
+            type="button"
+            className="icon-button sidebar-toggle"
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            aria-label={sidebarCollapsed ? "Développer le menu" : "Réduire le menu"}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="primary-navigation"
+            title={sidebarCollapsed ? "Développer le menu" : "Réduire le menu"}
+          >
+            <Icon name={sidebarCollapsed ? "chevron-right" : "chevron-left"} size={18} />
+          </button>
+        </div>
         <div className="nav-caption">ESPACE DE TRAVAIL</div>
-        <nav className="side-nav" aria-label="Navigation principale">
+        <nav className="side-nav" id="primary-navigation" aria-label="Navigation principale">
           {roleItems.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-item ${isActive ? "nav-item-active" : ""}`}>
-              <Icon name={item.icon} size={19} /><span>{item.label}</span>
+            <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} title={item.label} className={({ isActive }) => `nav-item ${isActive ? "nav-item-active" : ""}`}>
+              <Icon name={item.icon} size={19} /><span className="nav-label">{item.label}</span>
               {item.to === "/validation" && (pendingPage?.count ?? 0) > 0 && (
                 <span className="nav-dot" aria-label={`${pendingPage?.count} éléments à valider`}>
                   {pendingPage?.count}
@@ -61,18 +97,47 @@ function Layout() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="security-card"><Icon name="shield" size={18} /><div><strong>Accès protégé</strong><span>Habilitation active</span></div></div>
-          <div className="account-row">
-            <span className="avatar">{user?.identifiant.slice(0, 1).toUpperCase()}</span>
-            <div className="account-copy"><strong>{user?.identifiant}</strong><span>{user?.niveau_max == null ? "Habilitation non définie" : `Niveau ${user.niveau_max}`}</span></div>
-            <button type="button" className="icon-button logout-button" onClick={() => void logout()} aria-label="Se déconnecter" title="Se déconnecter"><Icon name="logout" size={18} /></button>
-          </div>
+          <div className="security-card"><Icon name="shield" size={18} /><div className="security-copy"><strong>Accès protégé</strong><span>Habilitation active</span></div></div>
         </div>
       </aside>
       <div className="main-column">
         <header className="topbar">
           <div className="topbar-title"><span className="eyebrow">REGISTRE DE RENSEIGNEMENT</span><h1>{title}</h1></div>
-          <div className="topbar-status"><span className="online-dot" /> Session sécurisée</div>
+          <div className="topbar-actions">
+            <div className="topbar-status"><span className="online-dot" /> Session sécurisée</div>
+            <div className="account-menu" ref={accountMenuRef}>
+              <button
+                type="button"
+                className="avatar account-avatar-trigger"
+                onClick={() => setAccountMenuOpen((open) => !open)}
+                aria-label={`Ouvrir le compte${user?.identifiant ? ` de ${user.identifiant}` : ""}`}
+                aria-haspopup="dialog"
+                aria-expanded={accountMenuOpen}
+                aria-controls="account-popover"
+                title="Compte utilisateur"
+              >
+                {user?.identifiant.slice(0, 1).toUpperCase()}
+              </button>
+              {accountMenuOpen && (
+                <div className="account-popover" id="account-popover" role="dialog" aria-label="Compte utilisateur">
+                  <div className="account-popover-details">
+                    <strong>{user?.identifiant}</strong>
+                    <span>{user?.niveau_max == null ? "Habilitation non définie" : `Niveau ${user.niveau_max}`}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="account-logout-button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      void logout();
+                    }}
+                  >
+                    <Icon name="logout" size={17} /> Déconnexion
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </header>
         <main className="main-content"><Outlet /></main>
         <footer className="app-footer"><span>Registre AZ</span><span>Les accès et consultations sont journalisés.</span></footer>
