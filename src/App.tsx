@@ -11,6 +11,7 @@ import Search from "./pages/Search";
 import EntryDetail from "./pages/EntryDetail";
 import Administration from "./pages/Administration";
 import { Icon } from "./ui";
+import MfaDialog from "./MfaDialog";
 
 const navigation = [
   { to: "/", label: "Vue d’ensemble", icon: "grid", end: true },
@@ -23,6 +24,8 @@ function Layout() {
   const location = useLocation();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [mfaDialogOpen, setMfaDialogOpen] = useState(false);
+  const [mfaEnabled, setMfaEnabled] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const canReview = hasRole("chef_cellule", "directeur_service");
   const canAdmin = hasRole("chef_cellule", "directeur_service", "conformite", "admin_technique", "auditeur");
@@ -62,6 +65,12 @@ function Layout() {
   const roleItems = canAdmin
     ? [...items, { to: "/administration", label: "Administration", icon: "shield", end: false }]
     : items;
+  const closeMfaDialog = () => {
+    setMfaDialogOpen(false);
+    requestAnimationFrame(() => {
+      accountMenuRef.current?.querySelector<HTMLButtonElement>(".account-avatar-trigger")?.focus();
+    });
+  };
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
@@ -123,6 +132,20 @@ function Layout() {
                   </div>
                   <button
                     type="button"
+                    className="account-mfa-button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setMfaDialogOpen(true);
+                    }}
+                  >
+                    <Icon name="shield" size={17} />
+                    <span className="account-mfa-copy">
+                      <strong>Authentification multifacteur</strong>
+                      <small>{user?.mfa_actif || mfaEnabled ? "Activée" : "Non activée"}</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     className="account-logout-button"
                     onClick={() => {
                       setAccountMenuOpen(false);
@@ -139,6 +162,13 @@ function Layout() {
         <main className="main-content"><Outlet /></main>
         <footer className="app-footer"><span>Registre AZ</span><span>Les accès et consultations sont journalisés.</span></footer>
       </div>
+      {mfaDialogOpen && (
+        <MfaDialog
+          active={Boolean(user?.mfa_actif || mfaEnabled)}
+          onClose={closeMfaDialog}
+          onEnabled={() => setMfaEnabled(true)}
+        />
+      )}
       <nav className="mobile-nav" aria-label="Navigation mobile">
         {roleItems.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `mobile-nav-item ${isActive ? "mobile-nav-active" : ""}`}>

@@ -1,6 +1,5 @@
-import { FormEvent, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
 import { useAuth } from "../auth";
 import { useApi } from "../hooks";
 import type { Dossier, PaginatedResponse } from "../types";
@@ -9,39 +8,8 @@ import { ErrorMsg, Icon, Loading, NiveauBadge, StatutBadge } from "../ui";
 export default function Dashboard() {
   const { user, hasRole } = useAuth();
   const [offset, setOffset] = useState(0);
-  const [mfaSecret, setMfaSecret] = useState("");
-  const [mfaCode, setMfaCode] = useState("");
-  const [mfaMessage, setMfaMessage] = useState<string | null>(null);
-  const [mfaBusy, setMfaBusy] = useState(false);
-  const [mfaEnabled, setMfaEnabled] = useState(false);
   const { data, error, loading } = useApi<PaginatedResponse<Dossier>>(`/dossiers/?limit=25&offset=${offset}`);
   const dossiers = data?.results ?? [];
-  const beginMfaSetup = async () => {
-    setMfaMessage(null);
-    try {
-      const setup = await api<{ secret: string }>("/auth/mfa/setup/", { method: "POST" });
-      setMfaSecret(setup.secret);
-    } catch (x) {
-      setMfaMessage((x as Error).message);
-    }
-  };
-  const confirmMfa = async (event: FormEvent) => {
-    event.preventDefault();
-    setMfaBusy(true); setMfaMessage(null);
-    try {
-      await api("/auth/mfa/confirm/", {
-        method: "POST",
-        json: { secret: mfaSecret, code: mfaCode },
-      });
-      setMfaEnabled(true);
-      setMfaSecret("");
-      setMfaMessage("MFA activé. Utilisez votre application d’authentification à chaque connexion.");
-    } catch (x) {
-      setMfaMessage((x as Error).message);
-    } finally {
-      setMfaBusy(false);
-    }
-  };
 
   return (
     <section className="page-stack">
@@ -74,20 +42,6 @@ export default function Dashboard() {
           <div><p className="stat-label">Votre habilitation</p><p className="stat-value stat-value-small">{user?.niveau_max == null ? "—" : `N${user.niveau_max}`}</p></div>
         </article>
       </div>
-      {!user?.mfa_actif && !mfaEnabled && <article className="review-preview">
-        <strong>Authentification multifacteur</strong>
-        {!mfaSecret ? <div>
-          <p>Activez un code TOTP avec votre application d’authentification.</p>
-          <button type="button" className="button button-secondary" onClick={() => void beginMfaSetup()}>Configurer le MFA</button>
-        </div> : <form onSubmit={confirmMfa} className="form-fields">
-          <p>Ajoutez cette clé à votre application : <code>{mfaSecret}</code></p>
-          <label className="label" htmlFor="mfa-setup-code">Code généré par l’application</label>
-          <input id="mfa-setup-code" className="input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} required />
-          <button className="button button-primary" disabled={mfaBusy}>{mfaBusy ? "Vérification…" : "Confirmer le MFA"}</button>
-        </form>}
-        {mfaMessage && <p role="status">{mfaMessage}</p>}
-      </article>}
-
       <div className="section-heading">
         <div>
           <span className="eyebrow">VOTRE PÉRIMÈTRE</span>
