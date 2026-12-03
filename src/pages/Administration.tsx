@@ -38,7 +38,7 @@ export default function Administration() {
 
   const canAccess = hasRole("chef_cellule", "directeur_service", "admin_technique");
   const canBlocks = hasRole("conformite");
-  const canAudit = hasRole("auditeur", "conformite");
+  const canAudit = hasRole("auditeur", "conformite", "admin_technique");
   const canAccounts = hasRole("admin_technique");
 
   const tabs = [
@@ -201,14 +201,24 @@ export default function Administration() {
 
   const [journalFilters, setJournalFilters] = useState({ acteur: "", action: "", resultat: "", debut: "", fin: "" });
   const [journal, setJournal] = useState<{ count: number; results: JournalEvent[] } | null>(null);
+  const [journalContext, setJournalContext] = useState<JournalEvent | null>(null);
   const [offset, setOffset] = useState(0);
+  const journalFilterTimer = useRef<number | null>(null);
+  const journalLoaded = useRef(false);
+  const journalContextTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const journalContextCloseRef = useRef<HTMLButtonElement | null>(null);
   const chargerJournal = async (start = offset) => {
     if (!canAudit) return;
+    if (journalFilterTimer.current !== null) {
+      window.clearTimeout(journalFilterTimer.current);
+      journalFilterTimer.current = null;
+    }
     setErr(null); setBusy(true);
     const params = new URLSearchParams({ limit: "25", offset: String(start) });
     for (const [key, value] of Object.entries(journalFilters)) if (value) params.set(key, value);
     try {
       setJournal(await api<{ count: number; results: JournalEvent[] }>(`/audit/journal/?${params}`));
+      journalLoaded.current = true;
       setOffset(start);
     } catch (x) {
       setErr((x as Error).message);
@@ -216,6 +226,34 @@ export default function Administration() {
       setBusy(false);
     }
   };
+  const fermerContexteJournal = () => {
+    setJournalContext(null);
+    requestAnimationFrame(() => journalContextTriggerRef.current?.focus());
+  };
+  useEffect(() => {
+    if (!journalContext) return;
+    journalContextCloseRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") fermerContexteJournal();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [journalContext]);
+  useEffect(() => {
+    const hasFilters = Object.values(journalFilters).some(Boolean);
+    if (tab !== "journal" || (!journalLoaded.current && !hasFilters)) return;
+
+    journalFilterTimer.current = window.setTimeout(() => {
+      journalFilterTimer.current = null;
+      void chargerJournal(0);
+    }, 300);
+    return () => {
+      if (journalFilterTimer.current !== null) {
+        window.clearTimeout(journalFilterTimer.current);
+        journalFilterTimer.current = null;
+      }
+    };
+  }, [journalFilters, tab]);
 
   return (
     <section className="page-stack">
@@ -398,7 +436,16 @@ export default function Administration() {
               <div className="review-heading"><div><strong>{item.action}</strong><span className="result-dossier">{item.type_objet} #{item.objet_id ?? "—"}</span></div>
                 <span>{new Date(item.horodatage).toLocaleString("fr-FR")}</span></div>
               <p className="review-summary">{item.acteur ?? "Anonyme"} · {item.resultat}</p>
-              {item.contexte && <details><summary>Voir le contexte JSON</summary><pre>{JSON.stringify(item.contexte, null, 2)}</pre></details>}
+              {item.contexte !== null && <button
+                type="button"
+                className="button button-secondary"
+                onClick={(event) => {
+                  journalContextTriggerRef.current = event.currentTarget;
+                  setJournalContext(item);
+                }}
+              >
+                Inspecter le contexte JSON
+              </button>}
             </article>
           ))}
           {journal.count > 25 && <div className="form-actions form-actions-between">
@@ -406,6 +453,33 @@ export default function Administration() {
             <button className="button button-secondary" disabled={busy || offset + 25 >= journal.count} onClick={() => void chargerJournal(offset + 25)}>Suivant</button>
           </div>}
         </div>}
+      </div>}
+      {journalContext && <div className="account-edit-backdrop" onClick={fermerContexteJournal}>
+        <section
+          className="account-edit-modal journal-context-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="journal-context-title"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="account-edit-heading">
+            <div>
+              <span className="eyebrow">JOURNAL · LECTURE SEULE</span>
+              <h2 id="journal-context-title">Contexte de l’événement</h2>
+            </div>
+            <button
+              ref={journalContextCloseRef}
+              type="button"
+              className="account-edit-close"
+              aria-label="Fermer"
+              onClick={fermerContexteJournal}
+            >×</button>
+          </div>
+          <p className="journal-context-meta">
+            {journalContext.action} · {journalContext.acteur ?? "Anonyme"} · {new Date(journalContext.horodatage).toLocaleString("fr-FR")}
+          </p>
+          <pre className="journal-context-json">{JSON.stringify(journalContext.contexte, null, 2)}</pre>
+        </section>
       </div>}
     </section>
   );

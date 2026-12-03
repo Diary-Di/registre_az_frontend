@@ -29,6 +29,8 @@ function Layout() {
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const canReview = hasRole("chef_cellule", "directeur_service");
   const canAdmin = hasRole("chef_cellule", "directeur_service", "conformite", "admin_technique", "auditeur");
+  const isAdminAccount = hasRole("admin_technique");
+  const isAuditorOnly = user?.roles.length === 1 && user.roles[0] === "auditeur";
   const { data: pendingPage, reload: reloadPending } =
     useApi<PaginatedResponse<Renseignement>>(canReview ? "/renseignements/a-valider/?limit=1" : null);
   useEffect(() => {
@@ -59,11 +61,18 @@ function Layout() {
   const isCases = location.pathname === "/dossiers/nouveau";
   const isAdministration = location.pathname.startsWith("/administration");
   const title = isValidation ? "Validation" : isCases ? "Nouveau dossier" : isAdministration ? "Administration · audit" : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement" : location.pathname.startsWith("/recherche") ? "Recherche" : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
-  const items = canReview
-    ? [...navigation, { to: "/validation", label: "Validation", icon: "check", end: false }]
-    : navigation;
+  const items = isAdminAccount || isAuditorOnly
+    ? []
+    : canReview
+      ? [...navigation, { to: "/validation", label: "Validation", icon: "check", end: false }]
+      : navigation;
   const roleItems = canAdmin
-    ? [...items, { to: "/administration", label: "Administration", icon: "shield", end: false }]
+    ? [...items, {
+      to: "/administration",
+      label: isAuditorOnly ? "Administration · Audit" : "Administration",
+      icon: "shield",
+      end: false,
+    }]
     : items;
   const closeMfaDialog = () => {
     setMfaDialogOpen(false);
@@ -130,7 +139,7 @@ function Layout() {
                     <strong>{user?.identifiant}</strong>
                     <span>{user?.niveau_max == null ? "Habilitation non définie" : `Niveau ${user.niveau_max}`}</span>
                   </div>
-                  <button
+                  {!isAuditorOnly && <button
                     type="button"
                     className="account-mfa-button"
                     onClick={() => {
@@ -143,7 +152,7 @@ function Layout() {
                       <strong>Authentification multifacteur</strong>
                       <small>{user?.mfa_actif || mfaEnabled ? "Activée" : "Non activée"}</small>
                     </span>
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     className="account-logout-button"
@@ -162,7 +171,7 @@ function Layout() {
         <main className="main-content"><Outlet /></main>
         <footer className="app-footer"><span>Registre AZ</span><span>Les accès et consultations sont journalisés.</span></footer>
       </div>
-      {mfaDialogOpen && (
+      {mfaDialogOpen && !isAuditorOnly && (
         <MfaDialog
           active={Boolean(user?.mfa_actif || mfaEnabled)}
           onClose={closeMfaDialog}
@@ -187,17 +196,30 @@ function Protected() {
   return user ? <Layout /> : <Navigate to="/connexion" replace />;
 }
 
+function BusinessAccess() {
+  const { user } = useAuth();
+  const isAuditorOnly = user?.roles.length === 1 && user.roles[0] === "auditeur";
+  return isAuditorOnly ? <Navigate to="/administration" replace /> : <Outlet />;
+}
+
+function Home() {
+  const { hasRole } = useAuth();
+  return hasRole("admin_technique") ? <Navigate to="/administration" replace /> : <Dashboard />;
+}
+
 export default function App() {
   return (
     <Routes>
       <Route path="/connexion" element={<Login />} />
       <Route element={<Protected />}>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/dossiers/nouveau" element={<CaseForm />} />
-        <Route path="/saisie" element={<EntryForm />} />
-        <Route path="/validation" element={<Validation />} />
-        <Route path="/recherche" element={<Search />} />
-        <Route path="/renseignements/:id" element={<EntryDetail />} />
+        <Route element={<BusinessAccess />}>
+          <Route path="/" element={<Home />} />
+          <Route path="/dossiers/nouveau" element={<CaseForm />} />
+          <Route path="/saisie" element={<EntryForm />} />
+          <Route path="/validation" element={<Validation />} />
+          <Route path="/recherche" element={<Search />} />
+          <Route path="/renseignements/:id" element={<EntryDetail />} />
+        </Route>
         <Route path="/administration" element={<Administration />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
