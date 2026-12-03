@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useApi } from "../hooks";
@@ -9,9 +9,19 @@ import type {
   Dossier,
   JournalEvent,
   Membre,
+  Niveau,
   PaginatedResponse,
 } from "../types";
 import { ErrorMsg, Icon, Loading } from "../ui";
+
+const accountRoleOptions = [
+  "analyste",
+  "chef_cellule",
+  "directeur_service",
+  "conformite",
+  "admin_technique",
+  "auditeur",
+];
 
 export default function Administration() {
   const { hasRole } = useAuth();
@@ -20,8 +30,11 @@ export default function Administration() {
   );
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [accountLevels, setAccountLevels] = useState<Record<number, number>>({});
-  const [accountRoles, setAccountRoles] = useState<Record<number, string[]>>({});
+  const [editingAccount, setEditingAccount] = useState<Compte | null>(null);
+  const [accountEditLevel, setAccountEditLevel] = useState<Niveau>(0);
+  const [accountEditRoles, setAccountEditRoles] = useState<string[]>([]);
+  const [accountEditError, setAccountEditError] = useState<string | null>(null);
+  const accountLevelRef = useRef<HTMLSelectElement>(null);
 
   const canAccess = hasRole("chef_cellule", "directeur_service", "admin_technique");
   const canBlocks = hasRole("conformite");
@@ -37,6 +50,48 @@ export default function Administration() {
 
   const { data: comptes, error: comptesError, loading: comptesLoading, reload: reloadComptes } =
     useApi<Compte[]>(canAccounts ? "/admin/comptes/" : null);
+
+  useEffect(() => {
+    if (editingAccount) accountLevelRef.current?.focus();
+  }, [editingAccount]);
+
+  useEffect(() => {
+    if (!editingAccount) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) setEditingAccount(null);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [editingAccount, busy]);
+
+  const editAccount = (compte: Compte) => {
+    setAccountEditError(null);
+    setAccountEditLevel(compte.niveau_max ?? 0);
+    setAccountEditRoles(compte.roles);
+    setEditingAccount(compte);
+  };
+  const enregistrerCompte = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingAccount) return;
+    setBusy(true);
+    setAccountEditError(null);
+    try {
+      await api("/admin/comptes/", {
+        method: "PATCH",
+        json: {
+          utilisateur_id: editingAccount.id,
+          niveau_max: accountEditLevel,
+          roles: accountEditRoles,
+        },
+      });
+      setEditingAccount(null);
+      reloadComptes();
+    } catch (error) {
+      setAccountEditError(error instanceof Error ? error.message : "Une erreur inattendue est survenue.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const { data: autorisations, error: accessError, loading: accessLoading, reload: reloadAccess } =
     useApi<Autorisation[]>(canAccess ? "/acces/autorisations/" : null);
@@ -194,19 +249,21 @@ export default function Administration() {
         </form>}
         {accessLoading && <Loading />}
         <ErrorMsg msg={accessError} />
-        {!accessLoading && autorisations?.map((item) => (
-          <article key={item.id} className="review-card">
-            <div className="review-heading"><div><strong>{item.utilisateur}</strong><span className="result-dossier">{item.dossier}</span></div>
-              <span className={item.active ? "status-active" : "status-inactive"}>{item.active ? "Actif" : "Expiré / révoqué"}</span></div>
-            <p className="review-summary">{item.motif}</p>
-            <p className="source-meta">Expiration : {new Date(item.expiration).toLocaleString("fr-FR")}</p>
-            <div className="review-actions">
-              {hasRole("directeur_service") && item.active && <button className="button button-primary" disabled={busy} onClick={() => approuver(item.id)}>Approuver</button>}
-              {hasRole("admin_technique") && item.active && <button className="button button-primary" disabled={busy} onClick={() => appliquer(item.id)}>Appliquer</button>}
-              {hasRole("admin_technique") && item.active && <button className="button button-secondary button-danger" disabled={busy} onClick={() => revoquer(item.id)}>Révoquer</button>}
-            </div>
-          </article>
-        ))}
+        <div className="access-grid">
+          {!accessLoading && autorisations?.map((item) => (
+            <article key={item.id} className="review-card">
+              <div className="review-heading"><div><strong>{item.utilisateur}</strong><span className="result-dossier">{item.dossier}</span></div>
+                <span className={item.active ? "status-active" : "status-inactive"}>{item.active ? "Actif" : "Expiré / révoqué"}</span></div>
+              <p className="review-summary">{item.motif}</p>
+              <p className="source-meta">Expiration : {new Date(item.expiration).toLocaleString("fr-FR")}</p>
+              <div className="review-actions">
+                {hasRole("directeur_service") && item.active && <button className="button button-primary" disabled={busy} onClick={() => approuver(item.id)}>Approuver</button>}
+                {hasRole("admin_technique") && item.active && <button className="button button-primary" disabled={busy} onClick={() => appliquer(item.id)}><Icon name="check" size={16} /> Appliquer</button>}
+                {hasRole("admin_technique") && item.active && <button className="button button-secondary button-danger" disabled={busy} onClick={() => revoquer(item.id)}><Icon name="close" size={16} /> Révoquer</button>}
+              </div>
+            </article>
+          ))}
+        </div>
       </div>}
 
       {tab === "blocages" && <div className="page-stack">
@@ -238,55 +295,89 @@ export default function Administration() {
       {tab === "comptes" && <div className="page-stack">
         {comptesLoading && <Loading />}
         <ErrorMsg msg={comptesError} />
-        {comptes?.map((compte) => (
-          <article key={compte.id} className="review-card">
-            <div className="review-heading"><div><strong>{compte.identifiant}</strong><span className="result-dossier">{compte.roles.join(", ") || "Sans rôle"}</span></div>
-              <span className={compte.statut === "actif" ? "status-active" : "status-inactive"}>{compte.statut}</span></div>
-            <p className="review-summary">Habilitation : {compte.niveau_max ?? "non définie"} · MFA : {compte.mfa_actif ? "actif" : "désactivé"}</p>
-            <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
-              <select className="input" aria-label={`Habilitation de ${compte.identifiant}`}
-                value={accountLevels[compte.id] ?? compte.niveau_max ?? 0}
-                onChange={(e) => setAccountLevels({ ...accountLevels, [compte.id]: +e.target.value })}>
-                {[0,1,2,3,4].map((niveau) => <option key={niveau} value={niveau}>Niveau {niveau}</option>)}
-              </select>
-              <button className="button button-secondary" disabled={busy} onClick={async () => {
-                setBusy(true); setErr(null);
-                try { await api("/admin/comptes/", { method: "PATCH", json: { utilisateur_id: compte.id, niveau_max: accountLevels[compte.id] ?? compte.niveau_max ?? 0 } }); reloadComptes(); }
-                catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
-              }}>Appliquer l’habilitation</button>
+        <div className="accounts-grid">
+          {comptes?.map((compte) => (
+            <article key={compte.id} className="review-card">
+              <div className="review-heading"><div><strong>{compte.identifiant}</strong><span className="result-dossier">{compte.roles.join(", ") || "Sans rôle"}</span></div>
+                <span className={compte.statut === "actif" ? "status-active" : "status-inactive"}>{compte.statut}</span></div>
+              <p className="review-summary">Habilitation : {compte.niveau_max ?? "non définie"} · MFA : {compte.mfa_actif ? "actif" : "désactivé"}</p>
+              <div className="review-actions">
+                <button type="button" className="button button-secondary" disabled={busy} onClick={() => editAccount(compte)}><Icon name="edit" size={16} /> Modifier</button>
+                {compte.statut !== "actif" && <button className="button button-primary" disabled={busy} onClick={async () => {
+                  setBusy(true); setErr(null);
+                  try { await api("/admin/comptes/", { method: "PATCH", json: { utilisateur_id: compte.id, statut: "actif" } }); reloadComptes(); }
+                  catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+                }}>Activer</button>}
+                {compte.statut === "actif" && <button className="button button-secondary button-suspend" disabled={busy} onClick={async () => {
+                  setBusy(true); setErr(null);
+                  try { await api("/admin/comptes/", { method: "PATCH", json: { utilisateur_id: compte.id, statut: "suspendu" } }); reloadComptes(); }
+                  catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+                }}><Icon name="pause" size={16} /> Suspendre</button>}
+                {compte.statut !== "clos" && <button className="button button-secondary button-danger" disabled={busy} onClick={async () => {
+                  setBusy(true); setErr(null);
+                  try { await api("/admin/comptes/", { method: "PATCH", json: { utilisateur_id: compte.id, statut: "clos" } }); reloadComptes(); }
+                  catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+                }}><Icon name="close" size={16} /> Clore</button>}
+              </div>
+            </article>
+          ))}
+        </div>
+        {editingAccount && <div className="account-edit-backdrop" onClick={() => !busy && setEditingAccount(null)}>
+          <section
+            className="account-edit-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="account-edit-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="account-edit-heading">
+              <div>
+                <span className="eyebrow">ADMINISTRATION DES COMPTES</span>
+                <h2 id="account-edit-title">Modifier {editingAccount.identifiant}</h2>
+              </div>
+              <button type="button" className="account-edit-close" aria-label="Fermer"
+                disabled={busy} onClick={() => setEditingAccount(null)}>×</button>
             </div>
-            <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
-              <select className="input" multiple aria-label={`Rôles de ${compte.identifiant}`}
-                value={accountRoles[compte.id] ?? compte.roles}
-                onChange={(e) => setAccountRoles({ ...accountRoles, [compte.id]: Array.from(e.target.selectedOptions, (option) => option.value) })}>
-                {["analyste","chef_cellule","directeur_service","conformite","admin_technique","auditeur"].map((role) =>
-                  <option key={role} value={role}>{role}</option>)}
-              </select>
-              <button className="button button-secondary" disabled={busy} onClick={async () => {
-                setBusy(true); setErr(null);
-                try { await api("/admin/comptes/", { method: "PATCH", json: { utilisateur_id: compte.id, roles: accountRoles[compte.id] ?? compte.roles } }); reloadComptes(); }
-                catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
-              }}>Appliquer les rôles</button>
-            </div>
-            <div className="review-actions">
-              {compte.statut !== "actif" && <button className="button button-primary" disabled={busy} onClick={async () => {
-                setBusy(true); setErr(null);
-                try { await api("/admin/comptes/", { method: "PATCH", json: { utilisateur_id: compte.id, statut: "actif" } }); reloadComptes(); }
-                catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
-              }}>Activer</button>}
-              {compte.statut === "actif" && <button className="button button-secondary" disabled={busy} onClick={async () => {
-                setBusy(true); setErr(null);
-                try { await api("/admin/comptes/", { method: "PATCH", json: { utilisateur_id: compte.id, statut: "suspendu" } }); reloadComptes(); }
-                catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
-              }}>Suspendre</button>}
-              {compte.statut !== "clos" && <button className="button button-secondary button-danger" disabled={busy} onClick={async () => {
-                setBusy(true); setErr(null);
-                try { await api("/admin/comptes/", { method: "PATCH", json: { utilisateur_id: compte.id, statut: "clos" } }); reloadComptes(); }
-                catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
-              }}>Clore</button>}
-            </div>
-          </article>
-        ))}
+            <form className="account-edit-form" onSubmit={(event) => void enregistrerCompte(event)}>
+              <div>
+                <label className="label" htmlFor="account-edit-level">Habilitation maximale</label>
+                <select
+                  ref={accountLevelRef}
+                  id="account-edit-level"
+                  className="input"
+                  value={accountEditLevel}
+                  onChange={(event) => setAccountEditLevel(Number(event.target.value) as Niveau)}
+                >
+                  {[0, 1, 2, 3, 4].map((niveau) => <option key={niveau} value={niveau}>Niveau {niveau}</option>)}
+                </select>
+              </div>
+              <fieldset className="account-role-fieldset">
+                <legend className="label">Rôles du compte</legend>
+                <div className="account-role-options">
+                  {accountRoleOptions.map((role) => (
+                    <label key={role} className={`account-role-option ${accountEditRoles.includes(role) ? "account-role-selected" : ""}`}>
+                      <input
+                        type="checkbox"
+                        checked={accountEditRoles.includes(role)}
+                        onChange={(event) => setAccountEditRoles((roles) =>
+                          event.target.checked ? [...roles, role] : roles.filter((item) => item !== role)
+                        )}
+                      />
+                      <span>{role}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <ErrorMsg msg={accountEditError} />
+              <div className="account-edit-actions">
+                <button type="button" className="button button-secondary" disabled={busy} onClick={() => setEditingAccount(null)}>Annuler</button>
+                <button type="submit" className="button button-primary" disabled={busy}>
+                  {busy ? "Enregistrement…" : "Appliquer les modifications"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>}
       </div>}
 
       {tab === "journal" && <div className="page-stack">
