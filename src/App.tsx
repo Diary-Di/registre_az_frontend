@@ -10,6 +10,7 @@ import Validation from "./pages/Validation";
 import Search from "./pages/Search";
 import EntryDetail from "./pages/EntryDetail";
 import Administration from "./pages/Administration";
+import Openings from "./pages/Openings";
 import { Icon } from "./ui";
 import MfaDialog from "./MfaDialog";
 
@@ -28,7 +29,8 @@ function Layout() {
   const [mfaEnabled, setMfaEnabled] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const canReview = hasRole("chef_cellule", "directeur_service");
-  const canAdmin = hasRole("chef_cellule", "directeur_service", "conformite", "admin_technique", "auditeur");
+  const canOpen = hasRole("analyste", "chef_cellule", "directeur_service", "conformite");
+  const canAdmin = hasRole("chef_cellule", "directeur_service", "conformite", "securite", "admin_technique", "auditeur");
   const isAdminAccount = hasRole("admin_technique");
   const isAuditorOnly = user?.roles.length === 1 && user.roles[0] === "auditeur";
   const { data: pendingPage, reload: reloadPending } =
@@ -60,14 +62,21 @@ function Layout() {
   const isValidation = location.pathname.startsWith("/validation");
   const isCases = location.pathname === "/dossiers/nouveau";
   const isAdministration = location.pathname.startsWith("/administration");
-  const title = isValidation ? "Validation" : isCases ? "Nouveau dossier" : isAdministration ? "Administration · audit" : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement" : location.pathname.startsWith("/recherche") ? "Recherche" : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
+  const isOpening = location.pathname.startsWith("/ouverture");
+  const title = isValidation ? "Validation" : isOpening ? "Demandes d’ouverture" : isCases ? "Nouveau dossier" : isAdministration ? "Administration · audit" : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement" : location.pathname.startsWith("/recherche") ? "Recherche" : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
   const items = isAdminAccount || isAuditorOnly
     ? []
     : canReview
       ? [...navigation, { to: "/validation", label: "Validation", icon: "check", end: false }]
       : navigation;
+  const openingItems = canOpen ? [...items, {
+    to: "/ouverture",
+    label: "Demandes d’ouverture",
+    icon: "folder",
+    end: false,
+  }] : items;
   const roleItems = canAdmin
-    ? [...items, {
+    ? [...openingItems, {
       to: "/administration",
       label: isAuditorOnly ? "Administration · Audit" : "Administration",
       icon: "shield",
@@ -215,6 +224,7 @@ export default function App() {
         <Route element={<BusinessAccess />}>
           <Route path="/" element={<Home />} />
           <Route path="/dossiers/nouveau" element={<CaseForm />} />
+          <Route path="/ouverture" element={<Openings />} />
           <Route path="/saisie" element={<EntryForm />} />
           <Route path="/validation" element={<Validation />} />
           <Route path="/recherche" element={<Search />} />

@@ -29,6 +29,12 @@ export interface Autorisation {
   approbateur_id: number;
   expiration: string;
   active: boolean;
+  niveau_requis: Niveau;
+  fonction: string;
+  statut: "en_attente" | "approuvee" | "refusee" | "appliquee" | "revoquee";
+  motif_decision: string | null;
+  date_decision: string | null;
+  date_application: string | null;
 }
 export interface Blocage {
   id: number;
@@ -60,4 +66,39 @@ export interface Compte {
   niveau_max: Niveau | null;
   roles: string[];
   mfa_actif: boolean;
+}
+
+export interface DecisionOuverture {
+  niveau: 1 | 2;
+  decideur: string;
+  decideur_id: number;
+  decision: "accordee" | "refusee";
+  motif: string;
+  date: string;
+}
+
+export interface DemandeOuverture {
+  id: number;
+  demandeur_id: number;
+  demandeur: string;
+  titre: string;
+  finalite: string;
+  niveau: Niveau;
+  compartiments: string[];
+  membres: number[];
+  echeance: string | null;
+  statut: "en_attente_niveau_1" | "en_attente_niveau_2" | "active" | "refusee";
+  dossier_id: number | null;
+  identifiant_officiel: number | null;
+  creee: string;
+  decisions: DecisionOuverture[];
+}
+
+export interface ConservationDossier {
+  id: number;
+  titre: string;
+  niveau: Niveau;
+  echeance: string;
+  blocages: Array<"suspension" | "gel litige">;
+  arbitrable: boolean;
 }

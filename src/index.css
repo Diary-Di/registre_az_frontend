@@ -293,6 +293,12 @@ button { cursor: pointer; }
 .review-date { color: #9ba3b1; font-size: 10px; }
 .review-summary { margin: 12px 0 18px; color: #727e93; font-size: 12px; line-height: 1.7; }
 .review-comment { resize: vertical; }
+.opening-decisions { display: grid; gap: 8px; margin: 14px 0; }
+.opening-review { display: grid; gap: 8px; margin-top: 15px; }
+.opening-review .label { margin-bottom: 0; }
+.access-decision-label { flex-basis: 100%; margin: 10px 0 0; }
+.conservation-reason-label { margin-top: 15px; }
+.journal-filter-row { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; }
 .review-actions { display: flex; gap: 9px; margin-top: 13px; }
 .detail-panel { width: min(100%, 900px); }
 .detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }

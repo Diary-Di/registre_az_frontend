@@ -17,6 +17,9 @@ Le proxy Vite transmet les appels `/api` au backend local. Pour un autre environ
 
 - Authentification avec access token conservé en mémoire, refresh cookie HttpOnly et prise en charge du TOTP.
 - Consultation des dossiers accessibles, compartiments disponibles et membres actifs de l'unité.
+- Demandes d'ouverture avec double contrôle indépendant, visa conformité et suivi des motifs de décision.
+- Autorisations nominatives en trois temps (demande, approbation motivée, application technique), supervision Sécurité/Conformité et arbitrage de conservation.
+- Consultation filtrée des journaux append-only et export JSON déclenché uniquement après consignation de la diffusion.
 - Création et mise à jour des renseignements, avec citation de source, dépôt multi-pièces et vérification SHA-256.
 - Consultation détaillée de l'historique des versions, file de revue avec aperçu et décisions distinctes d'acceptation, correction et rejet.
 - Recherche et listes paginées; téléchargement des pièces avec conservation du nom de fichier d'origine.

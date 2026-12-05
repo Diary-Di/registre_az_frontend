@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, apiDownload } from "../api";
 import { useApi } from "../hooks";
@@ -16,6 +16,13 @@ export default function EntryDetail() {
   const [edit, setEdit] = useState({ titre: "", resume: "", contenu: "", motif: "" });
   const [exportForm, setExportForm] = useState({ destinataire: "", motif: "", canal: "interface_web" });
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRecipientRef = useRef<HTMLInputElement>(null);
+  const exportTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeExport = () => {
+    setExportOpen(false);
+    requestAnimationFrame(() => exportTriggerRef.current?.focus());
+  };
 
   useEffect(() => {
     if (!r) return;
@@ -81,14 +88,73 @@ export default function EntryDetail() {
         method: "POST",
         json: exportForm,
       });
+      const exportData = {
+        renseignement: {
+          id: r.id,
+          titre: r.titre,
+          resume: r.resume,
+          contenu: r.version_courante?.contenu ?? "",
+          version: r.version_courante?.numero ?? null,
+          dossier: r.dossier_titre ?? null,
+          niveau: r.niveau,
+          date_fait: r.date_fait ?? null,
+          zone: r.zone ?? null,
+          sources: r.sources ?? [],
+        },
+        diffusion: {
+          id: exported.diffusion_id,
+          destinataire: exportForm.destinataire.trim(),
+          motif: exportForm.motif.trim(),
+          canal: exportForm.canal,
+        },
+      };
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `renseignement-${r.id}-export-${exported.diffusion_id}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportMessage(`Export ${exported.diffusion_id} enregistré et journalisé.`);
       setExportForm({ destinataire: "", motif: "", canal: "interface_web" });
+      setExportOpen(false);
     } catch (x) {
       setErr((x as Error).message);
     } finally {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    exportRecipientRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) {
+        closeExport();
+      } else if (event.key === "Tab") {
+        const dialog = exportRecipientRef.current?.closest<HTMLElement>('[role="dialog"]');
+        const focusable = dialog?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)',
+        );
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [exportOpen, busy]);
 
   if (loading) return <Loading />;
   if (error || !r) return <ErrorMsg msg={error ?? "Accès refusé"} />;
@@ -138,29 +204,22 @@ export default function EntryDetail() {
         <div className="form-actions"><button type="button" className="button button-secondary" onClick={() => setEditing(false)}>Annuler</button><button className="button button-primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer la nouvelle version"}</button></div>
       </form>}
       {r.statut === "valide" && hasRole("directeur_service") && (
-        <form className="form-panel" onSubmit={exportRenseignement}>
+        <section className="form-panel">
           <h3>Export réglementé</h3>
-          <p className="form-intro">Une version validée ne peut être exportée qu’avec un motif et un destinataire consignés.</p>
-          <div className="form-fields">
-            <div><label className="label" htmlFor="export-destinataire">Destinataire</label>
-              <input id="export-destinataire" className="input" required value={exportForm.destinataire}
-                onChange={(e) => setExportForm({ ...exportForm, destinataire: e.target.value })} /></div>
-            <div><label className="label" htmlFor="export-motif">Motif</label>
-              <textarea id="export-motif" className="input" rows={3} required value={exportForm.motif}
-                onChange={(e) => setExportForm({ ...exportForm, motif: e.target.value })} /></div>
-            <div><label className="label" htmlFor="export-canal">Canal</label>
-              <select id="export-canal" className="input" value={exportForm.canal}
-                onChange={(e) => setExportForm({ ...exportForm, canal: e.target.value })}>
-                <option value="interface_web">Interface web</option>
-                <option value="courriel_securise">Courriel sécurisé</option>
-                <option value="support_chiffre">Support chiffré</option>
-              </select></div>
-          </div>
           {exportMessage && <p role="status" className="security-note">{exportMessage}</p>}
-          <div className="form-actions"><button className="button button-primary" disabled={busy}>{busy ? "Enregistrement…" : "Consigner l’export"}</button></div>
-        </form>
+          <p className="form-intro">Le motif et le destinataire sont enregistrés dans le journal avant le téléchargement du fichier.</p>
+          <div className="form-actions"><button
+            ref={exportTriggerRef}
+            type="button"
+            className="button button-primary"
+            onClick={() => {
+              setErr(null);
+              setExportOpen(true);
+            }}
+          >Exporter <Icon name="arrow" size={17} /></button></div>
+        </section>
       )}
-      <ErrorMsg msg={err} />
+      <ErrorMsg msg={exportOpen ? null : err} />
       {r.sources?.map((source) => (
         <section key={source.id} className="detail-section">
           <div className="detail-section-heading"><span className="detail-section-icon"><Icon name="search" size={17} /></span><div><h3>{source.titre}</h3><span>{source.editeur || "Source ouverte"}</span></div></div>
@@ -198,6 +257,51 @@ export default function EntryDetail() {
           {validation.commentaire && <p>{validation.commentaire}</p>}
         </article>)}
       </section>}
+      {exportOpen && <div
+        className="account-edit-backdrop"
+        onClick={() => {
+          if (!busy) closeExport();
+        }}
+      >
+        <section
+          className="account-edit-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="export-modal-title"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="account-edit-heading">
+            <div><span className="eyebrow">MO 04 · DIFFUSION TRACÉE</span><h2 id="export-modal-title">Consigner l’export</h2></div>
+            <button type="button" className="account-edit-close" aria-label="Fermer"
+              disabled={busy} onClick={closeExport}>×</button>
+          </div>
+          <form className="account-edit-form" onSubmit={exportRenseignement}>
+            <div><label className="label" htmlFor="export-destinataire">Identité du destinataire</label>
+              <input ref={exportRecipientRef} id="export-destinataire" className="input" required maxLength={500}
+                value={exportForm.destinataire}
+                onChange={(e) => setExportForm({ ...exportForm, destinataire: e.target.value })} /></div>
+            <div><label className="label" htmlFor="export-motif">Motif de l’export</label>
+              <textarea id="export-motif" className="input" rows={3} required maxLength={2000}
+                value={exportForm.motif}
+                onChange={(e) => setExportForm({ ...exportForm, motif: e.target.value })} /></div>
+            <div><label className="label" htmlFor="export-canal">Canal</label>
+              <select id="export-canal" className="input" value={exportForm.canal}
+                onChange={(e) => setExportForm({ ...exportForm, canal: e.target.value })}>
+                <option value="interface_web">Interface web</option>
+                <option value="courriel_securise">Courriel sécurisé</option>
+                <option value="support_chiffre">Support chiffré</option>
+              </select></div>
+            <ErrorMsg msg={err} />
+            <div className="account-edit-actions">
+              <button type="button" className="button button-secondary" disabled={busy}
+                onClick={closeExport}>Annuler</button>
+              <button type="submit" className="button button-primary" disabled={busy || !exportForm.destinataire.trim() || !exportForm.motif.trim()}>
+                {busy ? "Enregistrement…" : "Valider et télécharger"}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>}
     </article>
   );
 }

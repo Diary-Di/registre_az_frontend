@@ -19,8 +19,8 @@ export default function Dashboard() {
           <h1>Bonjour, {user?.identifiant}</h1>
           <p>Retrouvez vos dossiers et poursuivez votre travail en toute sécurité.</p>
         </div>
-        {hasRole("chef_cellule", "directeur_service") && (
-          <Link to="/dossiers/nouveau" className="button button-light">
+        {hasRole("analyste", "chef_cellule", "directeur_service") && (
+          <Link to="/ouverture" className="button button-light">
             <Icon name="plus" size={18} />
             Ouvrir un dossier
           </Link>

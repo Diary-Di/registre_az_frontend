@@ -25,17 +25,17 @@ export function CaseForm() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null); setBusy(true);
     try {
-      await api("/dossiers/", {
+      await api("/dossiers/ouvertures/", {
         method: "POST",
         json: {
           ...f,
           echeance: f.echeance || null,
           compartiments: compartimentIds,
           membres: membres?.filter((m) => membreIds.includes(String(m.id)))
-            .map((m) => m.identifiant) ?? [],
+            .map((m) => m.id) ?? [],
         },
       });
-      nav("/");
+      nav("/ouverture");
     } catch (x) {
       setErr((x as Error).message);
     } finally {
@@ -48,7 +48,7 @@ export function CaseForm() {
         <span className="form-icon"><Icon name="folder" size={22} /></span>
         <span className="eyebrow">MO 01 · NOUVEAU DOSSIER</span>
       </div>
-      <p className="form-intro">Décrivez le sujet et sa finalité. Votre unité est automatiquement associée par le serveur à partir de votre compte.</p>
+      <p className="form-intro">Décrivez le sujet, sa finalité et son niveau. L’activation exige un contrôle métier puis un visa conformité.</p>
       <div className="form-fields">
         <div><label className="label" htmlFor="case-title">Sujet du dossier</label><input id="case-title" className="input" required maxLength={500} value={f.titre} onChange={(e) => set("titre", e.target.value)} placeholder="Ex. Veille régionale — secteur nord" /></div>
         <div><label className="label" htmlFor="case-purpose">Finalité</label><textarea id="case-purpose" className="input" rows={4} required value={f.finalite} onChange={(e) => set("finalite", e.target.value)} placeholder="Expliquez l'objectif opérationnel de ce dossier…" /></div>
@@ -62,7 +62,7 @@ export function CaseForm() {
             onChange={(e) => setCompartimentIds(Array.from(e.target.selectedOptions, (option) => option.value))}>
             {compartiments?.map((compartiment) => <option key={compartiment.id} value={compartiment.code}>{compartiment.code}</option>)}
           </select>
-          <p className="form-intro">Niveau 3 : sélectionnez au moins un compartiment que vous détenez.</p>
+          <p className="form-intro">Sélectionnez les compartiments requis que vous détenez.</p>
         </div>}
         <div>
           <label className="label" htmlFor="case-members">Membres affectés <span className="optional-label">facultatif</span></label>
@@ -73,10 +73,9 @@ export function CaseForm() {
           <p className="form-intro">Seuls les comptes actifs de votre unité sont proposés.</p>
         </div>
       </div>
-      {f.niveau >= 4 && <p className="error-message">L’ouverture au niveau 4 est bloquée jusqu’à la mise en place d’une approbation nominative explicite.</p>}
       <p className="security-note"><Icon name="shield" size={17} /> L’accès au dossier est contrôlé par le serveur selon votre habilitation.</p>
       <ErrorMsg msg={err} />
-      <div className="form-actions"><button className="button button-primary" disabled={busy || f.niveau >= 4 || (f.niveau >= 3 && compartimentIds.length === 0)}>{busy ? "Création…" : "Créer le dossier"} <Icon name="arrow" size={17} /></button></div>
+      <div className="form-actions"><button className="button button-primary" disabled={busy || (f.niveau >= 3 && compartimentIds.length === 0)}>{busy ? "Envoi…" : "Soumettre la demande"} <Icon name="arrow" size={17} /></button></div>
     </form>
   );
 }
