@@ -63,7 +63,15 @@ function Layout() {
   const isCases = location.pathname === "/dossiers/nouveau";
   const isAdministration = location.pathname.startsWith("/administration");
   const isOpening = location.pathname.startsWith("/ouverture");
-  const title = isValidation ? "Validation" : isOpening ? "Demandes d’ouverture" : isCases ? "Nouveau dossier" : isAdministration ? "Administration · audit" : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement" : location.pathname.startsWith("/recherche") ? "Recherche" : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
+  const title = isValidation ? "Validation"
+    : location.pathname === "/ouverture/controle-metier" ? "1er contrôle · Justification du besoin"
+      : location.pathname === "/ouverture/visa-conformite" ? "2e contrôle · Visa conformité"
+        : isOpening ? "Demandes d’ouverture"
+          : isCases ? "Nouveau dossier"
+            : isAdministration ? "Administration · audit"
+              : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement"
+                : location.pathname.startsWith("/recherche") ? "Recherche"
+                  : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
   const items = isAdminAccount || isAuditorOnly
     ? []
     : canReview
@@ -73,16 +81,31 @@ function Layout() {
     to: "/ouverture",
     label: "Demandes d’ouverture",
     icon: "folder",
-    end: false,
+    end: true,
   }] : items;
-  const roleItems = canAdmin
-    ? [...openingItems, {
-      to: "/administration",
-      label: isAuditorOnly ? "Administration · Audit" : "Administration",
+  const openingReviewItems = [
+    ...(hasRole("chef_cellule") ? [{
+      to: "/ouverture/controle-metier",
+      label: "1er contrôle · Besoin",
+      icon: "check",
+      end: true,
+    }] : []),
+    ...(hasRole("conformite") ? [{
+      to: "/ouverture/visa-conformite",
+      label: "2e contrôle · Conformité",
       icon: "shield",
-      end: false,
-    }]
-    : items;
+      end: true,
+    }] : []),
+  ];
+  const adminItems = canAdmin ? [{
+    to: "/administration",
+    label: isAuditorOnly ? "Administration · Audit" : "Administration",
+    icon: "shield",
+    end: false,
+  }] : [];
+  const roleItems = isAdminAccount || isAuditorOnly
+    ? adminItems
+    : [...openingItems, ...openingReviewItems, ...adminItems];
   const closeMfaDialog = () => {
     setMfaDialogOpen(false);
     requestAnimationFrame(() => {
@@ -225,6 +248,8 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/dossiers/nouveau" element={<CaseForm />} />
           <Route path="/ouverture" element={<Openings />} />
+          <Route path="/ouverture/controle-metier" element={<Openings />} />
+          <Route path="/ouverture/visa-conformite" element={<Openings />} />
           <Route path="/saisie" element={<EntryForm />} />
           <Route path="/validation" element={<Validation />} />
           <Route path="/recherche" element={<Search />} />

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Navigate, useLocation } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useApi } from "../hooks";
@@ -15,12 +16,30 @@ const STATUTS: Record<DemandeOuverture["statut"], string> = {
 
 export default function Openings() {
   const { user, hasRole } = useAuth();
+  const location = useLocation();
+  const mode = location.pathname === "/ouverture/controle-metier"
+    ? "niveau1"
+    : location.pathname === "/ouverture/visa-conformite"
+      ? "niveau2"
+      : "toutes";
   const { data: demandes, error, loading, reload } =
     useApi<DemandeOuverture[]>("/dossiers/ouvertures/");
   const [motifs, setMotifs] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const peutDemander = hasRole("analyste", "chef_cellule", "directeur_service");
+  const peutConsulter = mode === "niveau1"
+    ? hasRole("chef_cellule")
+    : mode === "niveau2"
+      ? hasRole("conformite")
+      : true;
+  const demandesVisibles = (demandes ?? []).filter((demande) =>
+    mode === "niveau1"
+      ? demande.statut === "en_attente_niveau_1"
+      : mode === "niveau2"
+        ? demande.statut === "en_attente_niveau_2"
+        : true,
+  );
 
   const decider = async (
     demande: DemandeOuverture,
@@ -45,25 +64,60 @@ export default function Openings() {
     }
   };
 
+  const supprimer = async (demande: DemandeOuverture) => {
+    if (!window.confirm(`Supprimer définitivement la demande « ${demande.titre} » ?`)) return;
+    setActionError(null);
+    setBusyId(demande.id);
+    try {
+      await api(`/dossiers/ouvertures/${demande.id}/`, { method: "DELETE" });
+      reload();
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : "La demande n’a pas pu être supprimée.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (!peutConsulter) return <Navigate to="/ouverture" replace />;
+
   return (
     <section className="page-stack">
       <div className="page-intro">
-        <span className="eyebrow">MO 01 · DOUBLE CONTRÔLE</span>
-        <p>Chaque ouverture suit une revue métier puis un visa conformité avant activation du dossier.</p>
+        <span className="eyebrow">
+          {mode === "niveau1"
+            ? "MO 01 · 1ER CONTRÔLE — JUSTIFICATION DU BESOIN"
+            : mode === "niveau2"
+              ? "MO 01 · 2E CONTRÔLE — BASE LÉGALE ET PROPORTIONNALITÉ"
+              : "MO 01 · DOUBLE CONTRÔLE"}
+        </span>
+        <p>
+          {mode === "niveau1"
+            ? "Évaluez la pertinence opérationnelle de la demande et motivez votre décision."
+            : mode === "niveau2"
+              ? "Vérifiez la base légale et la proportionnalité avant d’accorder le visa conformité."
+              : "Chaque ouverture suit une revue métier puis un visa conformité avant activation du dossier."}
+        </p>
       </div>
-      {peutDemander && <CaseForm />}
+      {peutDemander && mode === "toutes" && <CaseForm />}
       <div className="section-heading">
-        <div><span className="eyebrow">SUIVI DES DEMANDES</span><h2>Ouvertures de dossier</h2></div>
-        <span className="section-count">{demandes?.length ?? 0}</span>
+        <div><span className="eyebrow">SUIVI DES DEMANDES</span>
+          <h2>{mode === "niveau1" ? "À contrôler — niveau 1" : mode === "niveau2" ? "À viser — conformité" : "Ouvertures de dossier"}</h2>
+        </div>
+        <span className="section-count">{demandesVisibles.length}</span>
       </div>
       <ErrorMsg msg={error ?? actionError} />
       {loading && <Loading />}
-      {!loading && !error && !demandes?.length && (
+      {!loading && !error && !demandesVisibles.length && (
         <div className="empty-state"><span className="empty-icon"><Icon name="folder" size={25} /></span>
-          <h3>Aucune demande d’ouverture</h3><p>Les demandes que vous créez ou devez contrôler apparaîtront ici.</p>
+          <h3>{mode === "niveau1" ? "Aucun contrôle de niveau 1 en attente" : mode === "niveau2" ? "Aucun visa conformité en attente" : "Aucune demande d’ouverture"}</h3>
+          <p>{mode === "niveau1"
+            ? "Seules les demandes de votre unité en attente du premier contrôle apparaissent ici. Vérifiez aussi que le rôle Chef de cellule est actif."
+            : mode === "niveau2"
+              ? "Les demandes apparaîtront ici dès qu’elles atteindront cette étape."
+              : "Les demandes que vous créez ou devez contrôler apparaîtront ici."}</p>
         </div>
       )}
-      {demandes?.map((demande) => {
+      {demandesVisibles.map((demande) => {
         const firstDecision = demande.decisions.find((item) => item.niveau === 1);
         const isFirstReviewer = hasRole("chef_cellule")
           && demande.statut === "en_attente_niveau_1"
@@ -73,6 +127,9 @@ export default function Openings() {
           && demande.demandeur_id !== user?.id
           && firstDecision?.decideur_id !== user?.id;
         const needsReview = isFirstReviewer || isLegalReviewer;
+        const peutSupprimer = demande.demandeur_id === user?.id
+          && demande.statut === "en_attente_niveau_1"
+          && demande.decisions.length === 0;
         return (
           <article key={demande.id} className="review-card">
             <div className="review-topline">
@@ -116,6 +173,13 @@ export default function Openings() {
                   Refuser
                 </button>
               </div>
+            </div>}
+            {peutSupprimer && <div className="review-actions">
+              <button type="button" className="button button-secondary button-danger"
+                disabled={busyId === demande.id}
+                onClick={() => void supprimer(demande)}>
+                {busyId === demande.id ? "Suppression…" : "Supprimer ma demande"}
+              </button>
             </div>}
           </article>
         );
