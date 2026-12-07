@@ -14,14 +14,16 @@ const STATUTS: Record<DemandeOuverture["statut"], string> = {
   refusee: "Refusé",
 };
 
-export default function Openings() {
+type OpeningMode = "niveau1" | "niveau2" | "toutes";
+
+export default function Openings({ mode: modeOverride }: { mode?: OpeningMode } = {}) {
   const { user, hasRole } = useAuth();
   const location = useLocation();
-  const mode = location.pathname === "/ouverture/controle-metier"
+  const mode = modeOverride ?? (location.pathname === "/ouverture/controle-metier"
     ? "niveau1"
     : location.pathname === "/ouverture/visa-conformite"
       ? "niveau2"
-      : "toutes";
+      : "toutes");
   const { data: demandes, error, loading, reload } =
     useApi<DemandeOuverture[]>("/dossiers/ouvertures/");
   const [motifs, setMotifs] = useState<Record<number, string>>({});

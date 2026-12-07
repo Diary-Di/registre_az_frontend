@@ -240,6 +240,7 @@ button { cursor: pointer; }
 .loading-message { padding: 18px 0; color: #7d8799; font-size: 12px; }
 .error-message { margin: 0; padding: 12px 14px; color: #a84350; border: 1px solid #f1d4d8; border-radius: 11px; background: #fff5f6; font-size: 12px; }
 .form-panel, .detail-panel { width: min(100%, 790px); margin: 0 auto; padding: clamp(22px, 4vw, 36px); border: 1px solid var(--line); border-radius: 18px; background: white; box-shadow: 0 8px 25px rgb(28 39 73 / 4%); }
+.form-panel.access-request-form { width: 100%; max-width: none; }
 .form-heading { display: flex; align-items: center; gap: 14px; }
 .form-icon { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; color: #635be0; border-radius: 15px; background: #f0efff; }
 .form-heading h1 { margin: 5px 0 0; color: #24314a; font-size: 21px; font-weight: 750; letter-spacing: -.035em; }
@@ -424,6 +425,9 @@ button { cursor: pointer; }
   .piece-main { flex-basis: calc(100% - 55px); }
   .piece-row .button { margin-left: auto; }
   .draft-callout { align-items: flex-start; flex-direction: column; }
+}
+@media (min-width: 761px) {
+  .access-request-form .form-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
   .mfa-modal { padding: 20px; }

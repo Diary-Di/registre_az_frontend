@@ -11,6 +11,7 @@ import Search from "./pages/Search";
 import EntryDetail from "./pages/EntryDetail";
 import Administration from "./pages/Administration";
 import Openings from "./pages/Openings";
+import CelluleControls from "./pages/CelluleControls";
 import { Icon } from "./ui";
 import MfaDialog from "./MfaDialog";
 
@@ -29,6 +30,8 @@ function Layout() {
   const [mfaEnabled, setMfaEnabled] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const canReview = hasRole("chef_cellule", "directeur_service");
+  const isCellLead = hasRole("chef_cellule");
+  const isAccessRequestOnly = isCellLead && !hasRole("conformite", "securite", "admin_technique", "auditeur");
   const canOpen = hasRole("analyste", "chef_cellule", "directeur_service", "conformite");
   const canAdmin = hasRole("chef_cellule", "directeur_service", "conformite", "securite", "admin_technique", "auditeur");
   const isAdminAccount = hasRole("admin_technique");
@@ -62,19 +65,21 @@ function Layout() {
   const isValidation = location.pathname.startsWith("/validation");
   const isCases = location.pathname === "/dossiers/nouveau";
   const isAdministration = location.pathname.startsWith("/administration");
+  const isCellControls = location.pathname.startsWith("/controle-cellule");
   const isOpening = location.pathname.startsWith("/ouverture");
   const title = isValidation ? "Validation"
+    : isCellControls ? "Contrôles · Chef de cellule"
     : location.pathname === "/ouverture/controle-metier" ? "1er contrôle · Justification du besoin"
       : location.pathname === "/ouverture/visa-conformite" ? "2e contrôle · Visa conformité"
         : isOpening ? "Demandes d’ouverture"
           : isCases ? "Nouveau dossier"
-            : isAdministration ? "Administration · audit"
+            : isAdministration ? isAccessRequestOnly ? "Demande d’accès" : "Administration · audit"
               : location.pathname.startsWith("/renseignements/") ? "Détail du renseignement"
                 : location.pathname.startsWith("/recherche") ? "Recherche"
                   : location.pathname.startsWith("/saisie") ? "Saisie" : "Vue d’ensemble";
   const items = isAdminAccount || isAuditorOnly
     ? []
-    : canReview
+    : canReview && !isCellLead
       ? [...navigation, { to: "/validation", label: "Validation", icon: "check", end: false }]
       : navigation;
   const openingItems = canOpen ? [...items, {
@@ -84,11 +89,11 @@ function Layout() {
     end: true,
   }] : items;
   const openingReviewItems = [
-    ...(hasRole("chef_cellule") ? [{
-      to: "/ouverture/controle-metier",
-      label: "1er contrôle · Besoin",
+    ...(isCellLead ? [{
+      to: "/controle-cellule",
+      label: "Contrôles",
       icon: "check",
-      end: true,
+      end: false,
     }] : []),
     ...(hasRole("conformite") ? [{
       to: "/ouverture/visa-conformite",
@@ -99,7 +104,7 @@ function Layout() {
   ];
   const adminItems = canAdmin ? [{
     to: "/administration",
-    label: isAuditorOnly ? "Administration · Audit" : "Administration",
+    label: isAuditorOnly ? "Administration · Audit" : isAccessRequestOnly ? "Demande d’accès" : "Administration",
     icon: "shield",
     end: false,
   }] : [];
@@ -135,7 +140,7 @@ function Layout() {
           {roleItems.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} title={item.label} className={({ isActive }) => `nav-item ${isActive ? "nav-item-active" : ""}`}>
               <Icon name={item.icon} size={19} /><span className="nav-label">{item.label}</span>
-              {item.to === "/validation" && (pendingPage?.count ?? 0) > 0 && (
+              {(item.to === "/validation" || item.to === "/controle-cellule") && (pendingPage?.count ?? 0) > 0 && (
                 <span className="nav-dot" aria-label={`${pendingPage?.count} éléments à valider`}>
                   {pendingPage?.count}
                 </span>
@@ -250,6 +255,7 @@ export default function App() {
           <Route path="/ouverture" element={<Openings />} />
           <Route path="/ouverture/controle-metier" element={<Openings />} />
           <Route path="/ouverture/visa-conformite" element={<Openings />} />
+          <Route path="/controle-cellule" element={<CelluleControls />} />
           <Route path="/saisie" element={<EntryForm />} />
           <Route path="/validation" element={<Validation />} />
           <Route path="/recherche" element={<Search />} />

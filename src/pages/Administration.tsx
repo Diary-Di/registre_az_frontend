@@ -51,6 +51,9 @@ export default function Administration() {
     canBlocks ? { id: "blocages", label: "Blocages" } : null,
     canRetention ? { id: "conservation", label: "Conservation" } : null,
   ].filter((item): item is { id: string; label: string } => item !== null);
+  const accessRequestOnly = hasRole("chef_cellule")
+    && tabs.length === 1
+    && tabs[0].id === "acces";
 
   const { data: comptes, error: comptesError, loading: comptesLoading, reload: reloadComptes } =
     useApi<Compte[]>(canAccounts ? "/admin/comptes/" : null);
@@ -283,17 +286,17 @@ export default function Administration() {
 
   return (
     <section className="page-stack">
-      <div className="review-actions">
+      {!accessRequestOnly && <div className="review-actions">
         {tabs.map((item) => (
           <button key={item.id} type="button"
             className={`button ${tab === item.id ? "button-primary" : "button-secondary"}`}
             onClick={() => setTab(item.id)}>{item.label}</button>
         ))}
-      </div>
+      </div>}
       <ErrorMsg msg={err} />
 
       {tab === "acces" && <div className="page-stack">
-        {hasRole("chef_cellule") && <form onSubmit={demanderAcces} className="form-panel">
+        {hasRole("chef_cellule") && <form onSubmit={demanderAcces} className="form-panel access-request-form">
           <h3>Demander une autorisation nominative</h3>
           <div className="form-fields">
             <div><label className="label">Utilisateur bénéficiaire</label>
@@ -323,7 +326,9 @@ export default function Administration() {
             <div><label className="label">Motif</label><textarea className="input" required rows={3} value={accessForm.motif} onChange={(e) => setAccessForm({ ...accessForm, motif: e.target.value })} /></div>
             <div><label className="label">Expiration</label><input className="input" required type="datetime-local" value={accessForm.expiration} onChange={(e) => setAccessForm({ ...accessForm, expiration: e.target.value })} /></div>
           </div>
-          <div className="form-actions"><button className="button button-primary" disabled={busy}>{busy ? "Envoi…" : "Envoyer la demande"}</button></div>
+          <div className="form-actions"><button className="button button-primary" disabled={busy}>
+            {busy ? "Envoi…" : <><Icon name="send" size={16} /> Envoyer la demande</>}
+          </button></div>
         </form>}
         {accessLoading && <Loading />}
         <ErrorMsg msg={accessError} />
